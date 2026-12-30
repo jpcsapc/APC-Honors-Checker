@@ -7,9 +7,10 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion"
-import { ArrowLeft, HelpCircle } from "lucide-react"
+import { ArrowLeft, HelpCircle, BookOpen, Award } from "lucide-react"
 import Link from "next/link"
-import { ThemeToggle } from "@/components/theme-toggle"
+import { Header } from "@/components/Header"
+import { Footer } from "@/components/Footer"
 
 export default function FAQPage() {
   const faqSections = [
@@ -50,6 +51,222 @@ export default function FAQPage() {
         {
           question: "Can I graduate with honors if I transfer credits?",
           answer: "Transfer credits are typically not included in GPA calculations for honors. Only courses taken at your current institution are usually considered for Latin honors eligibility."
+        },
+        {
+          question: "What are the criteria for College Latin Honors and Academic Distinction at graduation?",
+          answer: (
+            <div className="space-y-4">
+              <p>
+                As per Section 4.2.2 of the APC Student Handbook, undergraduate students may be awarded academic honors upon graduation based on their Cumulative GPA (CGPA) and specific academic standing requirements:
+              </p>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-2">
+                <div className="p-3.5 bg-background rounded-lg border text-center">
+                  <h4 className="font-semibold text-foreground text-sm mb-1">Summa Cum Laude</h4>
+                  <p className="text-[10px] text-muted-foreground uppercase">CGPA of</p>
+                  <p className="text-base font-bold text-primary">3.80 - 4.00</p>
+                </div>
+                <div className="p-3.5 bg-background rounded-lg border text-center">
+                  <h4 className="font-semibold text-foreground text-sm mb-1">Magna Cum Laude</h4>
+                  <p className="text-[10px] text-muted-foreground uppercase">CGPA of</p>
+                  <p className="text-base font-bold text-primary">3.60 - 3.79</p>
+                </div>
+                <div className="p-3.5 bg-background rounded-lg border text-center">
+                  <h4 className="font-semibold text-foreground text-sm mb-1">Cum Laude</h4>
+                  <p className="text-[10px] text-muted-foreground uppercase">CGPA of</p>
+                  <p className="text-base font-bold text-primary">3.40 - 3.59</p>
+                </div>
+                <div className="p-3.5 bg-background rounded-lg border text-center">
+                  <h4 className="font-semibold text-foreground text-sm mb-1">Academic Distinction</h4>
+                  <p className="text-[10px] text-muted-foreground uppercase">CGPA of</p>
+                  <p className="text-base font-bold text-primary">3.00 - 3.39</p>
+                </div>
+              </div>
+              <div className="space-y-2 mt-2 text-xs text-muted-foreground leading-relaxed">
+                <p>⚠️ <strong>Failing Grades:</strong> Any historical failing grade (0.0) in any course permanently disqualifies you from honors eligibility.</p>
+                <p>🔄 <strong>Repeats:</strong> You must have no more than six (6) repeats ("R" grades) throughout your entire stay at APC.</p>
+                <p>📍 <strong>Residency:</strong> At least 70% of the courses in your curriculum must be completed at Asia Pacific College.</p>
+                <p>✂️ <strong>No Rounding:</strong> The CGPA is strictly truncated to evaluate boundaries (e.g., a CGPA of 3.799 remains 3.79 and will qualify for Magna Cum Laude, not Summa Cum Laude).</p>
+              </div>
+            </div>
+          )
+        },
+        {
+          question: "How does the interactive Graduation Honors Checklist work?",
+          answer: (
+            <div className="space-y-3 text-sm">
+              <p>
+                The college honors page contains a checklist card directly below the Overall GPA card to help you track auxiliary graduation requirements:
+              </p>
+              <div className="space-y-2 mt-2 leading-relaxed">
+                <p>• <strong>In Lite Mode:</strong> Since individual course tables aren't present, you manually toggle the checklist (residency, no-fails, repeats limit) to verify eligibility.</p>
+                <p>• <strong>In Full Mode:</strong> The tool automatically scans your semester tables to detect failing grades (0.0) and counts your repeated (R) courses, while allowing you to manually toggle the residency checkbox.</p>
+              </div>
+            </div>
+          )
+        },
+        {
+          question: "How does the JSON Grade Import work, and how does it handle duplicates?",
+          answer: (
+            <div className="space-y-3 text-sm">
+              <p>
+                You can upload a exported JSON file containing your academic history. The import system processes the grades as follows:
+              </p>
+              <div className="space-y-2 mt-2 leading-relaxed">
+                <p>• <strong>Deduplication:</strong> In case of duplicates (such as midterm drafts versus final grades), the system compares the <code>period_id</code> fields and automatically retains the final signed grade (<code>period_id: 6</code>) over the midterm draft (<code>period_id: 5</code>).</p>
+                <p>• <strong>Mapping:</strong> The import automatically maps your school years to Year 1 through Year 4 tables and disables Lite Mode to show you your complete list of courses.</p>
+              </div>
+            </div>
+          )
+        },
+        {
+          question: "Why does Year 4 have a customized internship eligibility status?",
+          answer: (
+            <p className="text-sm leading-relaxed">
+              During Year 4, students typically undergo internships and thesis work, resulting in fewer credit units than standard academic semesters. To prevent unfair disqualification at the year-level, if Year 4 has fewer than 36 units, the checklist marks it with a specialized status: <strong>"You're on internship mode, see you on Grad!"</strong>, and you remain fully eligible for graduation honors.
+            </p>
+          )
+        }
+      ]
+    },
+    {
+      title: "JSON Grades Import Guide",
+      items: [
+        {
+          question: "How do I get my JSON grades from the APC portal?",
+          answer: (
+            <div className="space-y-4 text-sm leading-relaxed text-muted-foreground">
+              <p>
+                To import your grades automatically instead of typing them manually, you can extract your academic record from the official APC Grades Viewer by following these simple steps:
+              </p>
+              <div className="space-y-3 mt-3">
+                <div className="flex gap-3 items-start">
+                  <span className="flex items-center justify-center h-6 w-6 rounded-full bg-primary/10 text-primary text-xs font-bold shrink-0 mt-0.5">1</span>
+                  <div>
+                    <strong className="text-foreground">Log in to the portal:</strong>
+                    <p className="mt-0.5">Open your web browser, go to <a href="https://rams.apc.edu.ph/gradesviewer" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline font-medium">RAMS Grades Viewer</a>, and log in with your credentials.</p>
+                  </div>
+                </div>
+                <div className="flex gap-3 items-start">
+                  <span className="flex items-center justify-center h-6 w-6 rounded-full bg-primary/10 text-primary text-xs font-bold shrink-0 mt-0.5">2</span>
+                  <div>
+                    <strong className="text-foreground">Open Developer Tools:</strong>
+                    <p className="mt-0.5">Press <kbd className="px-1.5 py-0.5 text-[11px] bg-muted border rounded">F12</kbd> (or right-click anywhere on the page and select <strong className="text-foreground">Inspect</strong>) to open the browser developer tools.</p>
+                  </div>
+                </div>
+                <div className="flex gap-3 items-start">
+                  <span className="flex items-center justify-center h-6 w-6 rounded-full bg-primary/10 text-primary text-xs font-bold shrink-0 mt-0.5">3</span>
+                  <div>
+                    <strong className="text-foreground">Locate the Network request:</strong>
+                    <p className="mt-0.5">Go to the <strong className="text-foreground">Network</strong> tab and click on the <strong className="text-foreground">Fetch/XHR</strong> filter. Reload the page (<kbd className="px-1.5 py-0.5 text-[11px] bg-muted border rounded">Ctrl + R</kbd> or <kbd className="px-1.5 py-0.5 text-[11px] bg-muted border rounded">⌘ + R</kbd>) if the list is empty.</p>
+                  </div>
+                </div>
+                <div className="flex gap-3 items-start">
+                  <span className="flex items-center justify-center h-6 w-6 rounded-full bg-primary/10 text-primary text-xs font-bold shrink-0 mt-0.5">4</span>
+                  <div>
+                    <strong className="text-foreground">Copy the response:</strong>
+                    <p className="mt-0.5">Look for a request named <strong className="text-foreground">gradesviewer</strong> (or similar JSON files). Click it, open the <strong className="text-foreground">Response</strong> tab, select all content (<kbd className="px-1.5 py-0.5 text-[11px] bg-muted border rounded">Ctrl + A</kbd>), and copy it.</p>
+                  </div>
+                </div>
+                <div className="flex gap-3 items-start">
+                  <span className="flex items-center justify-center h-6 w-6 rounded-full bg-primary/10 text-primary text-xs font-bold shrink-0 mt-0.5">5</span>
+                  <div>
+                    <strong className="text-foreground">Save as a JSON file:</strong>
+                    <p className="mt-0.5">Create a new text file on your computer (using Notepad, TextEdit, etc.), paste the copied contents, and save the file with a name ending in <strong className="text-foreground">.json</strong> (e.g., <code>grades.json</code>).</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-5 p-1 bg-muted/30 border border-border rounded-lg overflow-hidden">
+                <p className="text-xs text-muted-foreground px-3 py-2 bg-muted/60 font-medium">Developer Tools Network Tab Reference:</p>
+                <img 
+                  src="/grades-json-instruction.png" 
+                  alt="RAMS gradesviewer response in browser developer tools Network tab"
+                  className="w-full h-auto object-cover border-t border-border"
+                />
+              </div>
+            </div>
+          )
+        }
+      ]
+    },
+    {
+      title: "Senior High School (SHS) Inquiries",
+      items: [
+        {
+          question: "What are the criteria for Senior High School Academic Excellence Awards?",
+          answer: (
+            <div className="space-y-4">
+              <p>
+                As per DepEd Order No. 36, s. 2016 (Policy Guidelines on Awards and Recognition for the K to 12 Basic Education Program) and Asia Pacific College Student Handbook, Academic Excellence Awards are given to students who have attained a General Average of at least 88.00 and no grade lower than 85.00 in all subject areas.
+              </p>
+              <div className="grid md:grid-cols-3 gap-4 mt-2">
+                <div className="p-3.5 bg-background rounded-lg border text-center">
+                  <h4 className="font-semibold text-foreground text-sm mb-1">With Highest Honors</h4>
+                  <p className="text-xs text-muted-foreground">General Average of</p>
+                  <p className="text-lg font-bold text-primary">97.00 - 100.00</p>
+                </div>
+                <div className="p-3.5 bg-background rounded-lg border text-center">
+                  <h4 className="font-semibold text-foreground text-sm mb-1">With High Honors</h4>
+                  <p className="text-xs text-muted-foreground">General Average of</p>
+                  <p className="text-lg font-bold text-primary">93.00 - 96.99</p>
+                </div>
+                <div className="p-3.5 bg-background rounded-lg border text-center">
+                  <h4 className="font-semibold text-foreground text-sm mb-1">With Honors</h4>
+                  <p className="text-xs text-muted-foreground">General Average of</p>
+                  <p className="text-lg font-bold text-primary">88.00 - 92.99</p>
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground italic mt-2">
+                * Note: All awards require a Final Subject Grade of 85.00 or higher in all subjects. Grade 12 students are evaluated for graduation honors, while Grade 11 students are evaluated for year-level academic excellence.
+              </p>
+            </div>
+          )
+        },
+        {
+          question: "How is the Physical Education (PE) Grade computed in Senior High School?",
+          answer: (
+            <div className="space-y-3">
+              <p>
+                Unlike regular subjects, Physical Education (PE) is computed as <strong>one subject only</strong> for the entire Senior High School program. It is graded using the formula suggested by the registrar:
+              </p>
+              <div className="bg-muted/50 p-4 rounded-lg space-y-2 border text-sm max-w-lg">
+                <p><strong>Midterm Grade</strong> = (PE 1 Final Grade + PE 2 Final Grade) / 2</p>
+                <p><strong>Endterm Grade</strong> = (PE 3 Final Grade + PE 4 Final Grade) / 2</p>
+                <p><strong>Final PE Grade</strong> = (Midterm Grade + Endterm Grade) / 2</p>
+              </div>
+              <p className="text-xs text-muted-foreground italic mt-2">
+                * Note: The final PE grade is counted as 1 of the 31 subjects of SHS.
+              </p>
+            </div>
+          )
+        },
+        {
+          question: "What is the difference between Lite Mode and Strict Grades Mode in the SHS Calculator?",
+          answer: (
+            <div className="space-y-3 text-sm">
+              <p>
+                The Senior High School calculator provides two modes of grade estimation:
+              </p>
+              <div className="space-y-3 mt-2">
+                <div className="p-3.5 bg-background rounded-lg border">
+                  <h4 className="font-semibold text-foreground text-sm mb-1 flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-amber-500"></span> Lite Mode
+                  </h4>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    A quick estimator where you input your term averages directly. Note that this calculation may not be fully accurate, as the actual graduation honors policy calculates the direct average of all individual subject grades.
+                  </p>
+                </div>
+                <div className="p-3.5 bg-background rounded-lg border">
+                  <h4 className="font-semibold text-foreground text-sm mb-1 flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-primary"></span> Strict Grades Mode
+                  </h4>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    The official and precise calculation method. It calculates the overall General Average using the direct average of all individual final grades of all subjects taken across Grade 11 and Grade 12 (including PE Final Grade as one subject). Under this mode, individual term averages and year-level averages do not determine graduation honors.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )
         }
       ]
     },
@@ -85,45 +302,49 @@ export default function FAQPage() {
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Header */}
-      <header className="border-b bg-card">
-        <div className="container mx-auto px-4 py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <Link href="/">
-                <Button variant="ghost" size="sm" className="p-2">
-                  <ArrowLeft className="h-4 w-4" />
-                </Button>
-              </Link>
-              <h1 className="text-sm text-muted-foreground">Frequently Asked Questions</h1>
-            </div>
-            <ThemeToggle />
-          </div>
-        </div>
-      </header>
+      <Header title="Frequently Asked Questions" backHref="/" />
 
       {/* Main Content */}
-      <main className="container mx-auto px-4 py-16">
-        {/* Hero Section */}
-        <div className="text-center mb-16">
-          <div className="flex justify-center mb-4">
-            <HelpCircle className="h-12 w-12 text-muted-foreground" />
-          </div>
-          <h1 className="text-4xl font-normal text-foreground mb-4">
+      <main className="max-w-4xl mx-auto px-6 py-16">
+        {/* Hero — left-aligned with accent bar */}
+        <section className="mb-12 pl-6 border-l-[3px] border-primary">
+          <h1 className="text-4xl font-medium tracking-tight text-foreground leading-tight">
             Frequently Asked Questions
           </h1>
-          <p className="text-muted-foreground text-lg">
-            Find answers to common questions about academic calculations and honors
+          <p className="mt-3 text-lg text-muted-foreground">
+            Find answers to common questions about academic calculations, honor rules, and student guidelines.
           </p>
+        </section>
+
+        {/* Student Handbook Link Callout */}
+        <div className="mb-12 p-5 bg-card border border-border rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex gap-3">
+            <BookOpen className="h-5 w-5 text-primary shrink-0 mt-0.5" />
+            <div>
+              <h3 className="font-medium text-foreground text-sm">APC Student Handbook</h3>
+              <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+                For official guidelines and policies, refer to the handbook. Calculations start from page 45, section 4.2.
+              </p>
+            </div>
+          </div>
+          <div className="shrink-0">
+            <a 
+              href="https://apc.edu.ph/wp-content/uploads/2024/09/Student-Handbook-2024_v2.pdf" 
+              target="_blank" 
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center px-4 py-2 text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 active:scale-[0.98] transition-transform rounded-md"
+            >
+              View Student Handbook (PDF)
+            </a>
+          </div>
         </div>
 
         {/* FAQ Sections */}
-        <div className="max-w-4xl mx-auto space-y-12">
+        <div className="space-y-12">
           {faqSections.map((section, sectionIndex) => (
             <div key={sectionIndex} className="space-y-6">
               {/* Section Header */}
               <div className="flex items-center gap-3">
-                {/* <span className="text-2xl">{section.icon}</span> */}
                 <h2 className="text-2xl font-semibold text-foreground">
                   {section.title}
                 </h2>
@@ -142,7 +363,7 @@ export default function FAQPage() {
                     <AccordionTrigger className="text-left">
                       {item.question}
                     </AccordionTrigger>
-                    <AccordionContent className="text-muted-foreground">
+                    <AccordionContent className="text-muted-foreground leading-relaxed">
                       {item.answer}
                     </AccordionContent>
                   </AccordionItem>
@@ -152,13 +373,8 @@ export default function FAQPage() {
           ))}
         </div>
 
-        {/* Footer */}
-        <footer className="border-t pt-8 mt-16">
-          <p className="text-center text-xs text-muted-foreground">
-            Created by the Developers of JPCS - APC | Edwin Gumba Jr. (SS221) & Marwin John Gonzales (IT241)
-          </p>
-        </footer>
       </main>
+      <Footer />
     </div>
   )
 } 
