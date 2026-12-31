@@ -101,7 +101,7 @@ export default function FrontPage() {
                   <h3 className="text-sm font-medium text-foreground">Grade Converter</h3>
                 </div>
                 <p className="text-xs text-muted-foreground leading-relaxed">
-                  Convert between APC, UP, and Percentage grading systems.
+                  Convert between APC, other schools&apos;, and percentage grading systems.
                 </p>
               </div>
             </Link>
