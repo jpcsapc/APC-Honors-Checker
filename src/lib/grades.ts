@@ -19,7 +19,7 @@ export const LATIN_HONOR_CUTOFFS = [
 ] as const;
 
 /** Allows complete grades and anything on the way to one, such as "3." or "N". */
-const GRADE_INPUT = /^(4(\.0{0,2})?|[123](\.([05]0?)?)?|0(\.0{0,2})?|R|NG?)?$/i;
+const GRADE_INPUT = /^(4(\.0{0,2})?|[123](\.([05]0?)?)?|0(\.0{0,2})?|R|NG?|P)?$/i;
 const COLLEGE_SCALE = [4, 3.5, 3, 2.5, 2, 1.5, 1, 0];
 
 const text = (value: unknown): string => String(value ?? "").trim();
@@ -32,12 +32,12 @@ export const isNatSer = (code: string): boolean => text(code).toUpperCase().star
 export const isRepeat = (grade: string): boolean => text(grade).toUpperCase() === "R";
 
 /**
- * NG means the requirements are not complete yet (p. 43). It is not on the grading scale (p. 37),
- * so it stays out of the GPA until there is a final grade.
+ * Grades without points, which stay out of the GPA (they are not on the scale on p. 37).
+ * NG: the requirements are not complete yet (p. 43). P: passed without a numeric grade.
  */
-export const isNoGrade = (grade: string): boolean => text(grade).toUpperCase() === "NG";
+export const hasNoPoints = (grade: string): boolean => ["NG", "P"].includes(text(grade).toUpperCase());
 
-/** The grade's points, or null if it has none (R, NG, blank, unfinished, or not on the APC scale). */
+/** The grade's points, or null if it has none (R, NG, P, blank, unfinished, or not on the APC scale). */
 export function gradePoints(grade: string): number | null {
   const value = text(grade);
   if (!/^\d+(\.\d*)?$/.test(value)) return null;
@@ -48,7 +48,7 @@ export function gradePoints(grade: string): number | null {
 /** True for a filled-in grade that is left out of the results because it isn't an APC grade. */
 export function isUnknownGrade(grade: string): boolean {
   const value = text(grade).toUpperCase();
-  return value !== "" && value !== "N" && !isNoGrade(value) && !isRepeat(value) && gradePoints(value) === null;
+  return value !== "" && value !== "N" && !hasNoPoints(value) && !isRepeat(value) && gradePoints(value) === null;
 }
 
 /** Any 0.0 disqualifies a student from graduation honors (p. 48). */
@@ -64,9 +64,9 @@ export function honorPoints(row: SubjectGrade): number {
 
 export interface GradeSummary {
   honorPoints: number;
-  /** Units used to compute the GPA. Excludes R (p. 38) and NG subjects. */
+  /** Units used to compute the GPA. Excludes R (p. 38), NG and P subjects. */
   gpaUnits: number;
-  /** Units taken, including R and NG subjects. The yearly minimum is 36 "units of load" (p. 45). */
+  /** Units taken, including R, NG and P subjects. The yearly minimum is 36 "units of load" (p. 45). */
   loadUnits: number;
   repeats: number;
 }
@@ -81,7 +81,7 @@ export function summarizeGrades(rows: SubjectGrade[]): GradeSummary {
     if (isRepeat(row.grade)) {
       summary.repeats += 1;
       summary.loadUnits += units;
-    } else if (isNoGrade(row.grade)) {
+    } else if (hasNoPoints(row.grade)) {
       summary.loadUnits += units;
     } else if (gradePoints(row.grade) !== null) {
       summary.honorPoints += honorPoints(row);
