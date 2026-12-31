@@ -31,6 +31,24 @@ export default function FAQPage() {
         {
           question: "Will my NATSER courses (NATSER1 and NATSER2) be included in my GPA calculation?",
           answer: "No. NATSER1 and NATSER2 are not included in your term GPA or CGPA. (APC Student Handbook, page 39)"
+        },
+        {
+          question: "What does the calculator follow when the handbook is not clear?",
+          answer: (
+            <div className="space-y-3 text-sm">
+              <p>
+                The calculators follow the{" "}
+                <a href="https://apc.edu.ph/wp-content/uploads/2024/09/Student-Handbook-2024_v2.pdf" target="_blank" rel="noopener noreferrer" className="text-primary underline">2024 APC Student Handbook</a>
+                , the latest one on the APC website. It leaves a few details open, so this is how the site handles them:
+              </p>
+              <div className="space-y-2 mt-2 leading-relaxed">
+                <p>• <strong>NG grades:</strong> The handbook treats NG as a requirement you still need to complete (page 43). It is left out of your GPA until you enter the final grade.</p>
+                <p>• <strong>36 units for the Honors List:</strong> The handbook asks for 36 &ldquo;units of load&rdquo; (page 45), so subjects with R and NG grades still count toward it.</p>
+                <p>• <strong>Credited courses:</strong> The handbook does not say if they are part of the CGPA. Only the subjects you enter are counted.</p>
+              </div>
+              <p>Your results here are estimates. APC decides your official GPA and honors.</p>
+            </div>
+          )
         }
       ]
     },
@@ -48,7 +66,7 @@ export default function FAQPage() {
         },
         {
           question: "Can I graduate with honors if I transfer credits?",
-          answer: "Yes, as long as you completed at least 70% of the courses in your curriculum at APC and meet the other requirements (page 48). The handbook does not say how credited courses affect your CGPA, so ask the registrar."
+          answer: "Yes, as long as you completed at least 70% of the courses in your curriculum at APC and meet the other requirements (page 48). The handbook does not say how credited courses affect your CGPA, so the calculator only uses the subjects you enter."
         },
         {
           question: "What are the criteria for College Latin Honors and Academic Distinction at graduation?",
@@ -83,7 +101,7 @@ export default function FAQPage() {
                 <p>⚠️ <strong>Failing Grades:</strong> Any historical failing grade (0.0) in any course permanently disqualifies you from honors eligibility.</p>
                 <p>🔄 <strong>Repeats:</strong> You must have no more than six (6) repeats (&ldquo;R&rdquo; grades) throughout your entire stay at APC.</p>
                 <p>📍 <strong>Residency:</strong> At least 70% of the courses in your curriculum must be completed at Asia Pacific College.</p>
-                <p>✂️ <strong>Rounding:</strong> The CGPA is computed to four decimal places, then rounded to two (e.g., 3.7950 becomes 3.80, while 3.7949 becomes 3.79). Confirm with the registrar if you are right at a cutoff.</p>
+                <p>✂️ <strong>Rounding:</strong> The CGPA is computed to four decimal places, then rounded to two (e.g., 3.7950 becomes 3.80, while 3.7949 becomes 3.79). (page 38)</p>
               </div>
             </div>
           )

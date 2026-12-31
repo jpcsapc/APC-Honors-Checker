@@ -31,11 +31,15 @@ export const isNatSer = (code: string): boolean => text(code).toUpperCase().star
 
 export const isRepeat = (grade: string): boolean => text(grade).toUpperCase() === "R";
 
-/** The grade's points, or null if it has none (R, blank, unfinished, or not on the APC scale). */
+/**
+ * NG means the requirements are not complete yet (p. 43). It is not on the grading scale (p. 37),
+ * so it stays out of the GPA until there is a final grade.
+ */
+export const isNoGrade = (grade: string): boolean => text(grade).toUpperCase() === "NG";
+
+/** The grade's points, or null if it has none (R, NG, blank, unfinished, or not on the APC scale). */
 export function gradePoints(grade: string): number | null {
   const value = text(grade);
-  // The handbook does not mention NG. It counts as 0 until the registrar confirms otherwise.
-  if (value.toUpperCase() === "NG") return 0;
   if (!/^\d+(\.\d*)?$/.test(value)) return null;
   const points = Number(value);
   return COLLEGE_SCALE.includes(points) ? points : null;
@@ -44,7 +48,7 @@ export function gradePoints(grade: string): number | null {
 /** True for a filled-in grade that is left out of the results because it isn't an APC grade. */
 export function isUnknownGrade(grade: string): boolean {
   const value = text(grade).toUpperCase();
-  return value !== "" && value !== "N" && !isRepeat(value) && gradePoints(value) === null;
+  return value !== "" && value !== "N" && !isNoGrade(value) && !isRepeat(value) && gradePoints(value) === null;
 }
 
 /** Any 0.0 disqualifies a student from graduation honors (p. 48). */
@@ -60,9 +64,9 @@ export function honorPoints(row: SubjectGrade): number {
 
 export interface GradeSummary {
   honorPoints: number;
-  /** Units used to compute the GPA. Excludes R subjects (p. 38). */
+  /** Units used to compute the GPA. Excludes R (p. 38) and NG subjects. */
   gpaUnits: number;
-  /** Units taken, including R subjects, for the 36-unit yearly minimum. */
+  /** Units taken, including R and NG subjects. The yearly minimum is 36 "units of load" (p. 45). */
   loadUnits: number;
   repeats: number;
 }
@@ -76,6 +80,8 @@ export function summarizeGrades(rows: SubjectGrade[]): GradeSummary {
 
     if (isRepeat(row.grade)) {
       summary.repeats += 1;
+      summary.loadUnits += units;
+    } else if (isNoGrade(row.grade)) {
       summary.loadUnits += units;
     } else if (gradePoints(row.grade) !== null) {
       summary.honorPoints += honorPoints(row);

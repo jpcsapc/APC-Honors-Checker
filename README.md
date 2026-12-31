@@ -125,7 +125,7 @@ src/
 
 ### College Grades Calculator
 - GPA is honor points divided by units, computed to four decimals and rounded to two
-- R and NATSER subjects are not part of the GPA. R grades still count toward the limits below
+- R, NG and NATSER subjects are not part of the GPA. R grades still count toward the limits below
 - Yearly Honors List: GPA of 3.0 or higher, at least 36 units, and at most 2 R grades
 - Graduation honors: CGPA of 3.0 or higher, no 0.0, at most 6 R grades, and 70% of courses taken at APC
 - Accepted grades are 4.0, 3.5, 3.0, 2.5, 2.0, 1.5, 1.0, 0.0, R and NG. Arrow keys move between cells

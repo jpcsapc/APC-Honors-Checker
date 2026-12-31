@@ -4,7 +4,7 @@
     "updates": [
       {
         "title": "More accurate GPA and honors results",
-        "description": "GPAs now follow the APC Student Handbook more closely. They are weighted by units, and R grades are no longer counted, so your result may look different."
+        "description": "GPAs now follow the APC Student Handbook more closely. They are weighted by units, and R and NG grades are no longer counted, so your result may look different."
       },
       {
         "title": "Better grade imports",
