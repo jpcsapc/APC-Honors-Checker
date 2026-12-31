@@ -13,6 +13,10 @@ interface RowData {
   honorPoints: number;
 }
 
+// Shared by the header, subject and total rows so the columns line up
+const COLUMNS = 'grid grid-cols-[2fr_0.8fr_0.9fr_1.1fr_1rem] gap-1.5 sm:gap-2';
+const CELL = 'px-2 sm:px-3 lg:px-2 xl:px-3';
+
 interface TermTableProps {
   term: string;
   onStatsChange?: (term: string, rows: RowData[]) => void;
@@ -220,13 +224,13 @@ export function TermTable({ term, onStatsChange, initialRows, onEdge }: TermTabl
 
   return (
     <Card className="shadow-md min-w-[250px] flex flex-col">
-      <CardContent className="flex flex-col">
+      <CardContent className="flex flex-col px-4 sm:px-6 lg:px-4 xl:px-6">
         <h2 className="text-lg font-semibold mb-2">{term}</h2>
-        <div className="grid grid-cols-[2fr_0.7fr_1fr_1fr] gap-2 text-sm font-medium mb-2">
+        <div className={cn(COLUMNS, "text-sm font-medium mb-2")}>
           <span>Subject Code</span>
           <span>Unit</span>
           <span>Grade</span>
-          <span className="relative left-[-12px]">Honor Pts</span>
+          <span>Honor Pts</span>
         </div>
 
         <div>
@@ -236,18 +240,19 @@ export function TermTable({ term, onStatsChange, initialRows, onEdge }: TermTabl
 
             return (
               <div key={i} className={cn(
-                "grid grid-cols-[2fr_0.7fr_1fr_1fr_auto] gap-2 mb-1 items-center",
+                COLUMNS,
+                "mb-1 items-center",
                 isNatSerRow && "opacity-60"
               )}>
                 {/* Subject Code Input */}
                 <Input
                   id={`cell-${term}-${i}-0`}
-                  placeholder="Subject Code"
+                  placeholder="Code"
                   value={row.subjectCode}
                   onChange={(e) => updateRow(i, 'subjectCode', e.target.value)}
                   onKeyDown={(e) => handleKeyDown(e, i, 0)}
                   type="text"
-                  className={cn(isNatSerRow && natSerClassName)}
+                  className={cn(CELL, isNatSerRow && natSerClassName)}
                 />
 
                 {/* Editable Unit Input */}
@@ -256,13 +261,13 @@ export function TermTable({ term, onStatsChange, initialRows, onEdge }: TermTabl
                   unit={row.unit}
                   onUnitChange={(unit) => updateRow(i, 'unit', unit)}
                   onKeyDown={(e) => handleKeyDown(e, i, 1)}
-                  className={cn(isNatSerRow && natSerClassName)}
+                  className={cn(CELL, isNatSerRow && natSerClassName)}
                 />
 
                 {/* Grade Input */}
                 <Input
                   id={`cell-${term}-${i}-2`}
-                  placeholder="3.5, R, or NG"
+                  placeholder="3.5"
                   value={row.grade}
                   onChange={(e) => {
                     const value = e.target.value;
@@ -274,7 +279,7 @@ export function TermTable({ term, onStatsChange, initialRows, onEdge }: TermTabl
                   type="text"
                   autoComplete="off"
                   aria-invalid={isUnknownGrade(row.grade)}
-                  className={cn(isNatSerRow && natSerClassName, isUnknownGrade(row.grade) && "border-red-500 text-red-500")}
+                  className={cn(CELL, isNatSerRow && natSerClassName, isUnknownGrade(row.grade) && "border-red-500 text-red-500")}
                 />
 
                 {/* Honor Points (readonly) */}
@@ -284,7 +289,7 @@ export function TermTable({ term, onStatsChange, initialRows, onEdge }: TermTabl
                       value="N/A"
                       readOnly
                       disabled
-                      className={cn(natSerClassName, "pointer-events-none")}
+                      className={cn(CELL, natSerClassName, "pointer-events-none")}
                       tabIndex={-1}
                     />
                   ) : (
@@ -293,7 +298,7 @@ export function TermTable({ term, onStatsChange, initialRows, onEdge }: TermTabl
                       value={honorPoints(row).toFixed(2)}
                       readOnly
                       disabled
-                      className="bg-gray-100 dark:bg-gray-800 pointer-events-none cursor-not-allowed"
+                      className={cn(CELL, "bg-gray-100 dark:bg-gray-800 pointer-events-none cursor-not-allowed")}
                       tabIndex={-1}
                     />
                   )}
@@ -303,7 +308,7 @@ export function TermTable({ term, onStatsChange, initialRows, onEdge }: TermTabl
                 <button
                   onClick={() => removeRow(i)}
                   disabled={rows.length <= 1}
-                  className="text-red-500 hover:text-red-700 disabled:text-gray-400 disabled:cursor-not-allowed p-1"
+                  className="text-red-500 hover:text-red-700 disabled:text-gray-400 disabled:cursor-not-allowed"
                   title="Remove row"
                   tabIndex={-1}
                 >
@@ -324,7 +329,7 @@ export function TermTable({ term, onStatsChange, initialRows, onEdge }: TermTabl
         <div className="mt-2 pt-2">
           {/* Totals Row */}
           <div className="border-t-2 border-gray-300 pt-2 pb-6 dark:border-gray-700">
-            <div className="grid grid-cols-[2fr_0.7fr_1fr_1fr_auto] gap-2 text-sm font-semibold">
+            <div className={cn(COLUMNS, "text-sm font-semibold")}>
               <span className="text-gray-600 dark:text-gray-300">TOTAL</span>
               <span className="text-gray-900 dark:text-gray-100">{totals.creditTotal}</span>
               <span className="text-gray-600 dark:text-gray-300">GPA: {totals.gpa}</span>

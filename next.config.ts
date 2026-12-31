@@ -5,7 +5,7 @@ const nextConfig: NextConfig = {
     return [
       {
         source: '/latin-honors',
-        destination: '/',
+        destination: '/honors',
         permanent: true,
       },
     ];
