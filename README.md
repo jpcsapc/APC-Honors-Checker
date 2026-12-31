@@ -82,7 +82,6 @@ npm start
 src/
 ├── app/                      # Pages, one folder per route
 │   ├── api/
-│   │   ├── changelog/        # Serves the "What's new" entries
 │   │   └── feedback/         # Creates GitHub Issues from feedback
 │   ├── honors/               # College calculator
 │   ├── honors-shs/           # Senior high school calculator
@@ -103,12 +102,12 @@ src/
     ├── grade-converter.ts    # Conversion table
     ├── import-grades.ts      # RAMS JSON import
     ├── feedback.ts           # Feedback validation and waiting time
-    ├── changelog.ts          # "What's new" popup logic
-    └── update-logs.json      # "What's new" entries
+    └── updates.ts            # Checks updates.json for mistakes
 ```
 
 ## Documentation
 
+- [Handover Guide](./HANDOVER.md): posting updates, releasing, settings and turnover
 - [Feedback System](./FEEDBACK_DOCUMENTATION.md): setup, API and troubleshooting
 - The grading rules follow the 2024 APC Student Handbook. Page numbers are noted in `src/lib`
 
@@ -145,14 +144,8 @@ src/
 - To block abuse, add a rate limit rule in the Vercel project's **Firewall**: request path equals `/api/feedback`, 20 requests per 10 minutes, counted by IP address
 
 ### "What's New" Popup
-- Announcements are stored in `src/lib/update-logs.json`, and the popup shows exactly what is in that file
-- To announce something, add an entry at the end of the file and deploy:
-    - `id: number` (one higher than the last entry)
-    - `title: string`
-    - `description: string`
-    - `created_at: string` (for example, `2026-06-03T00:00:00Z`)
-    - `is_visible: boolean` (set to `false` to hide an entry)
-- New visitors see the 3 latest visible entries. Returning visitors only see entries they haven't dismissed
+- Shows the release at the top of [`updates.json`](./updates.json) until the visitor closes it
+- See the [Handover Guide](./HANDOVER.md#post-an-update-in-the-popup) for how to post one
 
 ## Learn More
 
