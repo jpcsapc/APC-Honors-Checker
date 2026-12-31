@@ -44,8 +44,8 @@ The feedback system allows users to submit structured feedback (bug reports, fea
 
 - ✅ **Structured Feedback Types**: Bug Report, Feature Request, General Comment
 - ✅ **Required Fields**: Feedback type, subject/title, detailed message
-- ✅ **Optional Contact**: Email or username for follow-up (with consent checkbox)
-- ✅ **Auto-Captured Context**: Browser, OS, screen resolution, page URL, timestamp
+- ✅ **Public Notice**: Tells users that feedback is posted publicly and to leave out personal information
+- ✅ **Auto-Captured Context**: Browser, OS, screen resolution, timestamp
 - ✅ **Markdown Support**: Write detailed messages with markdown formatting
 - ✅ **Issue Tracking**: Receive GitHub issue number upon successful submission
 - ✅ **Success Confirmation**: Clear feedback with next steps
@@ -73,30 +73,28 @@ The feedback system allows users to submit structured feedback (bug reports, fea
 
 ### Step 1: Create GitHub Personal Access Token (PAT)
 
-1. Go to GitHub Settings → Developer settings → Personal access tokens → Tokens (classic)
-   - **Direct link**: https://github.com/settings/tokens
+1. Go to GitHub Settings → Developer settings → Personal access tokens → Fine-grained tokens
+   - **Direct link**: https://github.com/settings/personal-access-tokens
 
-2. Click **"Generate new token (classic)"**
+2. Click **"Generate new token"** and set:
+   - **Token name**: `APC Honors Checker Feedback Bot`
+   - **Resource owner**: `jpcsapc`
+   - **Expiration**: 90 days recommended
+   - **Repository access**: only `APC-Honors-Checker`
+   - **Repository permissions**: Issues, set to **Read and write**
 
-3. Configure the token:
-   - **Note**: `APC Honors Checker Feedback Bot`
-   - **Expiration**: Choose appropriate duration (90 days recommended)
-   - **Scopes**: Select **`repo`** (Full control of private repositories)
-     - This includes: `repo:status`, `repo_deployment`, `public_repo`, `repo:invite`, `security_events`
-
-4. Click **"Generate token"** and **COPY THE TOKEN IMMEDIATELY**
-   - ⚠️ You won't be able to see it again!
+3. Click **"Generate token"** and copy it right away. GitHub only shows it once.
 
 ### Step 2: Configure Environment Variables
 
 1. Create a `.env.local` file in the project root:
    ```bash
-   cp .env.local.example .env.local
+   cp .env.example .env.local
    ```
 
 2. Edit `.env.local` and add your GitHub token:
    ```env
-   GITHUB_TOKEN=ghp_your_actual_token_here
+   GITHUB_TOKEN=your_actual_token_here
    GITHUB_OWNER=jpcsapc
    GITHUB_REPO=APC-Honors-Checker
    ```
@@ -143,7 +141,6 @@ npm run dev
 - Structured form with dropdowns, inputs, textarea, and checkboxes
 - Real-time client-side validation
 - Auto-capture of user context (browser, OS, screen resolution, URL, timestamp)
-- Optional contact information with consent checkbox
 - Success/error state management with visual feedback
 - Loading states with spinner animation
 - Theme-aware styling (light/dark mode)
@@ -183,7 +180,7 @@ npm run dev
 
 #### Configuration Files
 
-**7. .env.local.example**
+**7. .env.example**
 - Template for environment variables
 - Instructions for creating GitHub Personal Access Token
 
@@ -222,19 +219,10 @@ npm run dev
    - Supports Markdown formatting
    - Helper text with formatting hints
 
-4. **Contact Information** (Optional)
-   - Text input for email or username
-   - Triggers consent checkbox when filled
-
-5. **Consent Checkbox** (Conditional)
-   - Required if contact info provided
-   - Text: "I consent to be contacted regarding this feedback"
-
-6. **System Information** (Auto-captured, Read-only)
+4. **System Information** (Auto-captured, Read-only)
    - Browser name
    - Operating system
    - Screen resolution
-   - Current page URL
    - Timestamp (ISO 8601 format)
 
 #### UI States
@@ -247,7 +235,7 @@ npm run dev
 
 ### Technical Stack
 
-- **Frontend**: React 19.1.0, TypeScript, Next.js 15 App Router, Tailwind CSS
+- **Frontend**: React 19.1.0, TypeScript, Next.js 16 App Router, Tailwind CSS
 - **Backend**: Next.js API Routes, GitHub REST API
 - **UI Components**: shadcn/ui component library
 - **Theme**: next-themes for dark/light mode
@@ -280,8 +268,6 @@ User → Homepage → Feedback Page → Form Validation
 Type: Bug Report
 Subject: "GPA calculation incorrect"
 Message: "When I enter grades, the GPA shows 3.5 but should be 3.7"
-Contact: "student@apc.edu.ph"
-Consent: ✓
 ```
 
 **API Request:**
@@ -291,13 +277,10 @@ POST /api/feedback
   "feedbackType": "bug",
   "subject": "GPA calculation incorrect",
   "message": "When I enter grades...",
-  "contactInfo": "student@apc.edu.ph",
-  "consent": true,
   "userContext": {
     "browser": "Chrome",
     "os": "Windows",
     "screenResolution": "1920x1080",
-    "currentUrl": "http://localhost:3000/feedback",
     "timestamp": "2025-11-24T10:30:00.000Z"
   }
 }
@@ -316,11 +299,7 @@ Body:
   - **Browser:** Chrome
   - **OS:** Windows
   - **Screen Resolution:** 1920x1080
-  - **Page URL:** http://localhost:3000/feedback
   - **Timestamp:** 2025-11-24T10:30:00.000Z
-  
-  ### Contact Information
-  student@apc.edu.ph
   
   ---
   *This issue was automatically created via the feedback form.*
@@ -354,8 +333,6 @@ app/
                 ├── Select (Feedback Type)
                 ├── Input (Subject)
                 ├── Textarea (Message)
-                ├── Input (Contact Info)
-                ├── Checkbox + Label (Consent)
                 ├── System Info Display
                 └── Buttons
 
@@ -383,12 +360,10 @@ api/
 2. Click "Submit Feedback" without filling any fields
 3. **Expected**: Error messages for all required fields
 
-#### Test 2: Contact Info Without Consent
-1. Fill all required fields
-2. Enter contact info (e.g., "test@example.com")
-3. Do NOT check consent checkbox
-4. Click "Submit Feedback"
-5. **Expected**: Error "Please consent to be contacted if you provide contact information"
+#### Test 2: Public Notice
+
+1. Open the form
+2. **Expected**: a note above the submit button says that feedback is posted publicly
 
 #### Test 3: Valid Submission
 1. Select feedback type: "Bug Report"
@@ -484,7 +459,7 @@ After running tests, verify:
 - [ ] GitHub issues created with correct titles
 - [ ] Labels applied correctly (bug/enhancement/question + user-feedback)
 - [ ] System information captured and included in issues
-- [ ] Contact information handling working (with/without)
+- [ ] Public notice is visible before submitting
 - [ ] Success/error messages displaying correctly
 - [ ] Form resets after successful submission
 - [ ] Theme toggle works on feedback page
@@ -529,8 +504,6 @@ After running tests, verify:
   feedbackType: 'bug' | 'feature' | 'general',  // Required
   subject: string,                               // Required (max 100 chars)
   message: string,                               // Required
-  contactInfo?: string,                          // Optional
-  consent: boolean,                              // Required if contactInfo provided
   userContext: {
     browser: string,
     os: string,
@@ -591,7 +564,7 @@ Headers:
 
 Body:
   - title: "[Feedback] {subject}"
-  - body: {message + system info + contact info}
+  - body: {message + system info}
   - labels: [{type}, "user-feedback"]
 ```
 
@@ -650,13 +623,13 @@ Body:
 
 **Possible causes:**
 1. Invalid or expired GitHub token
-2. Token lacks `repo` scope permissions
+2. Token does not have the Issues read and write permission
 3. Repository name/owner incorrect in environment variables
 4. GitHub API rate limit exceeded
 
 **Solution**: 
 1. Check server logs for detailed error
-2. Verify token permissions at https://github.com/settings/tokens
+2. Verify token permissions at https://github.com/settings/personal-access-tokens
 3. Confirm `GITHUB_OWNER` and `GITHUB_REPO` values
 
 ### Issue: Form submits but no issue appears
@@ -806,8 +779,7 @@ git commit -m "feat: Add comprehensive feedback system with GitHub Issues integr
 - Implemented feedback form with validation (bug/feature/general)
 - Created API endpoint for GitHub Issues automation
 - Added UI components (textarea, select, checkbox, label)
-- Auto-capture user context (browser, OS, screen, URL)
-- Optional contact info with consent checkbox
+- Auto-capture user context (browser, OS, screen)
 - Success state with issue number tracking
 - Comprehensive documentation
 - Setup automation script
@@ -839,7 +811,7 @@ src/
         └── textarea.tsx           # Textarea component
 
 Configuration:
-├── .env.local.example             # Environment variable template
+├── .env.example                   # Environment variable template
 └── setup-feedback.ps1             # Setup automation script
 ```
 

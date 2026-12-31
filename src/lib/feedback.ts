@@ -5,13 +5,11 @@ export const MAX_MESSAGE_LENGTH = 5000;
 const FEEDBACK_TYPES = ["bug", "feature", "general"] as const;
 const CONTEXT_FIELDS = ["browser", "os", "screenResolution", "timestamp"] as const;
 const MAX_CONTEXT_LENGTH = 100;
-const MAX_CONTACT_LENGTH = 200;
 
 export interface Feedback {
   feedbackType: (typeof FEEDBACK_TYPES)[number];
   subject: string;
   message: string;
-  contactInfo: string;
   userContext: Record<(typeof CONTEXT_FIELDS)[number], string>;
 }
 
@@ -37,12 +35,6 @@ export function parseFeedback(body: unknown): Feedback | { error: string } {
   if (message.length > MAX_MESSAGE_LENGTH) return { error: `Message must not exceed ${MAX_MESSAGE_LENGTH} characters.` };
   if (/(.)\1{10,}/.test(message)) return { error: "Message contains invalid repeated characters." };
 
-  const contactInfo = singleLine(body.contactInfo);
-  if (contactInfo.length > MAX_CONTACT_LENGTH) return { error: "Contact information is too long." };
-  if (contactInfo !== "" && body.consent !== true) {
-    return { error: "Please consent to be contacted if you provide contact information." };
-  }
-
   const context = isObject(body.userContext) ? body.userContext : {};
   const userContext = Object.fromEntries(
     CONTEXT_FIELDS.map((field) => [field, singleLine(context[field])])
@@ -51,7 +43,7 @@ export function parseFeedback(body: unknown): Feedback | { error: string } {
     return { error: "Your browser details are missing. Please reload the page and try again." };
   }
 
-  return { feedbackType, subject, message, contactInfo, userContext };
+  return { feedbackType, subject, message, userContext };
 }
 
 /** Milliseconds left before another submission is allowed, given when the wait ends. */

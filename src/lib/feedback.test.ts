@@ -7,8 +7,6 @@ const valid = {
   feedbackType: "bug",
   subject: "Test",
   message: "Something is wrong",
-  contactInfo: "",
-  consent: false,
   userContext: { browser: "Edge", os: "Android", screenResolution: "1x1", timestamp: "2026-01-01T00:00:00Z" },
 };
 
@@ -52,6 +50,11 @@ describe("feedback API", () => {
     expect(github).toHaveBeenCalledTimes(1);
   });
 
+  it("ignores contact details sent by an old page", async () => {
+    expect((await send({ ...valid, contactInfo: "made-up-contact", consent: true })).status).toBe(200);
+    expect(github.mock.calls[0][1]?.body).not.toContain("made-up-contact");
+  });
+
   it("rejects incomplete requests with a 400 and no wait", async () => {
     const bad = [
       "not json", "null", "[]", {},
@@ -61,7 +64,6 @@ describe("feedback API", () => {
       { ...valid, subject: "x".repeat(101) },
       { ...valid, message: { a: 1 } },
       { ...valid, message: "ab".repeat(2501) },
-      { ...valid, contactInfo: "someone" },
       { ...valid, userContext: undefined },
       { ...valid, userContext: { browser: "Edge" } },
     ];

@@ -20,7 +20,7 @@ const unavailable = () =>
     { status: 503 }
   )
 
-function buildIssueBody({ message, userContext, contactInfo }: Feedback): string {
+function buildIssueBody({ message, userContext }: Feedback): string {
   return `
 ${message}
 
@@ -31,8 +31,6 @@ ${message}
 - **OS:** ${userContext.os}
 - **Screen Resolution:** ${userContext.screenResolution}
 - **Timestamp:** ${userContext.timestamp}
-
-${contactInfo ? `### Contact Information\n${contactInfo}\n` : ''}
 
 ---
 *This issue was automatically created via the feedback form.*

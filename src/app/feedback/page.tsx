@@ -6,7 +6,6 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Select } from "@/components/ui/select"
 import { Label } from "@/components/ui/label"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { CheckCircle2, AlertCircle, Loader2, Clock } from "lucide-react"
 import Link from "next/link"
@@ -25,15 +24,12 @@ interface FormData {
   feedbackType: string
   subject: string
   message: string
-  contactInfo: string
-  consent: boolean
 }
 
 interface FormErrors {
   feedbackType?: string
   subject?: string
   message?: string
-  consent?: string
 }
 
 type SubmissionStatus = 'idle' | 'submitting' | 'success' | 'error' | 'cooldown'
@@ -43,8 +39,6 @@ export default function FeedbackPage() {
     feedbackType: '',
     subject: '',
     message: '',
-    contactInfo: '',
-    consent: false,
   })
 
   const [userContext, setUserContext] = useState<UserContext | null>(null)
@@ -137,11 +131,6 @@ export default function FeedbackPage() {
       isValid = false
     }
 
-    if (formData.contactInfo.trim() && !formData.consent) {
-      errors.consent = 'Please consent to be contacted if you provide contact information'
-      isValid = false
-    }
-
     setFormErrors(errors)
     return isValid
   }
@@ -217,8 +206,6 @@ export default function FeedbackPage() {
         feedbackType: '',
         subject: '',
         message: '',
-        contactInfo: '',
-        consent: false,
       })
       setFormErrors({})
     } catch {
@@ -227,10 +214,10 @@ export default function FeedbackPage() {
     }
   }
 
-  const handleInputChange = (field: keyof FormData, value: string | boolean) => {
+  const handleInputChange = (field: keyof FormData, value: string) => {
     setFormData(prev => ({ ...prev, [field]: value }))
     // Clear error for this field when user starts typing
-    if (field !== 'contactInfo' && field !== 'consent' && formErrors[field as keyof FormErrors]) {
+    if (formErrors[field]) {
       setFormErrors(prev => ({ ...prev, [field]: undefined }))
     }
   }
@@ -377,36 +364,6 @@ export default function FeedbackPage() {
                     )}
                   </div>
 
-                  {/* Contact Info (Optional) */}
-                  <div className="space-y-2">
-                    <Label htmlFor="contactInfo">
-                      Contact Information (Optional)
-                    </Label>
-                    <Input
-                      id="contactInfo"
-                      placeholder="Email or username for follow-up"
-                      value={formData.contactInfo}
-                      onChange={(e) => handleInputChange('contactInfo', e.target.value)}
-                      disabled={status === 'submitting'}
-                    />
-                    {formData.contactInfo.trim() && (
-                      <div className="flex items-start gap-2 mt-2">
-                        <Checkbox
-                          id="consent"
-                          checked={formData.consent}
-                          onChange={(e) => handleInputChange('consent', (e.target as HTMLInputElement).checked)}
-                          disabled={status === 'submitting'}
-                        />
-                        <Label htmlFor="consent" className="text-xs font-normal cursor-pointer">
-                          I consent to be contacted regarding this feedback
-                        </Label>
-                      </div>
-                    )}
-                    {formErrors.consent && (
-                      <p className="text-sm text-red-500">{formErrors.consent}</p>
-                    )}
-                  </div>
-
                   {/* User Context Display */}
                   {userContext && (
                     <div className="space-y-2">
@@ -433,6 +390,10 @@ export default function FeedbackPage() {
                       </div>
                     </div>
                   )}
+
+                  <p className="text-sm text-muted-foreground">
+                    Your feedback will be posted publicly on GitHub. Please don&apos;t include personal information.
+                  </p>
 
                   {/* Submit Button */}
                   <div className="flex justify-end gap-3">
@@ -473,7 +434,7 @@ export default function FeedbackPage() {
                 <ul className="space-y-2 text-sm text-muted-foreground">
                   <li className="flex items-center gap-2">
                     <span className="text-foreground flex-shrink-0">•</span>
-                    <span>Your feedback is automatically converted into a GitHub Issue in our development repository</span>
+                    <span>Your feedback is automatically posted as a public GitHub Issue in our development repository</span>
                   </li>
                   <li className="flex items-center gap-2">
                     <span className="text-foreground flex-shrink-0">•</span>
@@ -481,7 +442,7 @@ export default function FeedbackPage() {
                   </li>
                   <li className="flex items-center gap-2">
                     <span className="text-foreground flex-shrink-0">•</span>
-                    <span>If you provided contact information, we may reach out for clarification or updates</span>
+                    <span>You can follow the issue on GitHub to see updates or add more details</span>
                   </li>
                 </ul>
                 <div className="mt-4 pt-4 border-t">
