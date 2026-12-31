@@ -9,6 +9,21 @@ import { Footer } from "@/components/Footer";
 import { motion, AnimatePresence } from "framer-motion";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import {
+  LATIN_HONOR_CUTOFFS,
+  MAX_TOTAL_REPEATS,
+  MAX_YEARLY_REPEATS,
+  MIN_HONORS_GPA,
+  MIN_YEARLY_UNITS,
+  combineTermAverages,
+  honorPoints,
+  isFailingGrade,
+  latinHonorFor,
+  officialGpa,
+  parseTermAverage,
+  preciseGpa,
+  summarizeGrades,
+} from "@/lib/grades";
 
 // Memoized TermTable to prevent unnecessary re-renders
 const MemoizedTermTable = React.memo(TermTable);
@@ -22,7 +37,6 @@ interface RowData {
 
 interface YearStats {
   gpa: number;
-  totalUnits: number;
   rGrades: number;
   eligible: string;
 }
@@ -37,35 +51,31 @@ interface LiteYearData {
   units3: string;
 }
 
-function calcLiteStats(data: LiteYearData, showUnits: boolean, yearKey: string): { gpa: number; eligible: string; totalUnits: number } {
-  const t1 = parseFloat(data.term1);
-  const t2 = parseFloat(data.term2);
-  const t3 = parseFloat(data.term3);
+const liteTerms = (data: LiteYearData) =>
+  ([1, 2, 3] as const).map(n => ({ average: data[`term${n}`] ?? "", units: data[`units${n}`] ?? "" }));
 
-  const u1 = parseFloat(data.units1) || 0;
-  const u2 = parseFloat(data.units2) || 0;
-  const u3 = parseFloat(data.units3) || 0;
-  const totalUnits = u1 + u2 + u3;
+function calcLiteStats(data: LiteYearData, showUnits: boolean, yearKey: string): { gpa: number; eligible: string; hasData: boolean } {
+  const terms = liteTerms(data);
+  const totalUnits = terms.reduce((sum, term) => sum + (parseFloat(term.units) || 0), 0);
+  const { points, weight } = combineTermAverages(terms, showUnits);
+  if (weight === 0) return { gpa: 0, eligible: '-', hasData: false };
 
-  const values = [t1, t2, t3].filter(v => !isNaN(v) && v > 0);
-  if (values.length === 0) return { gpa: 0, eligible: '-', totalUnits };
-
-  const avg = values.reduce((a, b) => a + b, 0) / values.length;
+  const gpa = officialGpa(points, weight);
 
   let eligible: string;
-  if (avg >= 3.0 && avg <= 4.0) {
-    if (!showUnits || totalUnits >= 36) {
+  if (gpa >= MIN_HONORS_GPA) {
+    if (!showUnits || totalUnits >= MIN_YEARLY_UNITS) {
       eligible = "Yes";
     } else {
       eligible = yearKey === "Year 4"
         ? "You're on internship mode, see you on Grad!"
-        : "No, not enough units (need 36)";
+        : `No, not enough units (need ${MIN_YEARLY_UNITS})`;
     }
   } else {
     eligible = "No";
   }
 
-  return { gpa: avg, eligible, totalUnits };
+  return { gpa, eligible, hasData: true };
 }
 
 // ── Lite Mode row: Grade input (wider) + Units input (narrow) side by side ──
@@ -93,6 +103,8 @@ function LiteTermRow({
   ) => void;
   showUnits: boolean;
 }) {
+  const isInvalid = gradeValue !== "" && parseTermAverage(gradeValue) === null;
+
   return (
     <div className="flex flex-col gap-1.5">
       {/* Term label */}
@@ -115,18 +127,18 @@ function LiteTermRow({
             type="number"
             step="0.01"
             min="0"
-            max="5"
+            max="4"
+            aria-invalid={isInvalid}
             value={gradeValue}
             onChange={e => onGradeChange(e.target.value)}
             onKeyDown={e => onKeyDown(e, "grade", termNum, yearKey)}
             placeholder="0.00"
-            className="
-              w-full rounded-md border border-input bg-background px-3 py-1.5
-              text-sm text-foreground shadow-sm
-              placeholder:text-muted-foreground/50
-              focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent
-              transition-colors
-            "
+            className={cn(
+              "w-full rounded-md border border-input bg-background px-3 py-1.5",
+              "text-sm text-foreground shadow-sm placeholder:text-muted-foreground/50",
+              "focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent transition-colors",
+              isInvalid && "border-red-500 text-red-500 focus:ring-red-500"
+            )}
           />
         </div>
 
@@ -166,6 +178,9 @@ function LiteTermRow({
           )}
         </AnimatePresence>
       </div>
+      {isInvalid && (
+        <p className="text-xs text-red-500">Enter 0 to 4.00, with up to 2 decimals.</p>
+      )}
     </div>
   );
 }
@@ -356,34 +371,23 @@ export default function HonorsCalcu() {
 
     const nextYearStats: Record<string, YearStats> = {};
     Object.entries(groupedByYear).forEach(([year, termRows]) => {
-      const all = termRows.flat();
-      const valid = all.filter(row => {
-        if (!row) return false;
-        const isNatSer = (row.subjectCode || '').toUpperCase().startsWith('NATSER');
-        if (isNatSer) return false;
-        return row.subjectCode.trim() !== '' && row.grade.trim() !== '' && row.unit > 0;
-      });
+      const summary = summarizeGrades(termRows.flat());
 
-      if (valid.length === 0) { nextYearStats[year] = { gpa: 0, totalUnits: 0, rGrades: 0, eligible: '-' }; return; }
+      if (summary.loadUnits === 0) { nextYearStats[year] = { gpa: 0, rGrades: 0, eligible: '-' }; return; }
 
-      const totalHonorPoints = valid.reduce((sum, r) => sum + r.honorPoints, 0);
-      const totalUnits = valid.reduce((sum, r) => sum + Number(r.unit), 0);
-      const gpa = totalUnits > 0 ? totalHonorPoints / totalUnits : 0;
-      const rGrades = valid.filter(r => (r.grade || '').toUpperCase() === 'R').length;
+      const gpa = officialGpa(summary.honorPoints, summary.gpaUnits);
 
-      const hasEnoughUnits = totalUnits >= 36;
-      const hasTooManyRs = rGrades > 2;
       let eligible: string;
-      if (!hasEnoughUnits) {
+      if (summary.loadUnits < MIN_YEARLY_UNITS) {
         eligible = year === "Year 4"
           ? "You're on internship mode, see you on Grad!"
-          : "No, not enough units (need 36)";
+          : `No, not enough units (need ${MIN_YEARLY_UNITS})`;
       }
-      else if (hasTooManyRs) eligible = "No, more than 2 R grades";
-      else if (gpa >= 3.0 && gpa <= 4.0) eligible = "Yes";
+      else if (summary.repeats > MAX_YEARLY_REPEATS) eligible = `No, more than ${MAX_YEARLY_REPEATS} R grades`;
+      else if (gpa >= MIN_HONORS_GPA) eligible = "Yes";
       else eligible = "No";
 
-      nextYearStats[year] = { gpa, totalUnits, rGrades, eligible };
+      nextYearStats[year] = { gpa, rGrades: summary.repeats, eligible };
     });
 
     return nextYearStats;
@@ -398,38 +402,33 @@ export default function HonorsCalcu() {
     return sum;
   }, [yearStats]);
 
-  // Check for any failing grades (0.0 or 0) in Full Mode
+  // Check for any failing grade (0, 0.0 or 0.00) in Full Mode
   const hasFailingGrade = React.useMemo(() => {
     return Object.values(termsData).some(term =>
-      Array.isArray(term) && term.some(row => row.grade === "0.0" || row.grade === "0")
+      Array.isArray(term) && term.some(row => isFailingGrade(row?.grade))
     );
   }, [termsData]);
 
-  // Derive Latin Honors result from per-year stats — same logic as the former Latin Honors page
+  // The CGPA covers all subjects, weighted by units. It is not an average of the yearly GPAs.
   const latinHonorsSummary = React.useMemo(() => {
-    const yearsWithData = Object.values(yearStats).filter(s => s.totalUnits > 0);
-    if (yearsWithData.length === 0) return { overallGPA: "0.00", latinHonor: "-" };
+    const { honorPoints: points, gpaUnits } = summarizeGrades(
+      Object.values(termsData).filter(Array.isArray).flat()
+    );
+    if (gpaUnits === 0) return { overallGPA: "0.00", preciseGPA: null, latinHonor: "-" };
 
-    const rawAverageGPA = yearsWithData.reduce((sum, s) => sum + s.gpa, 0) / yearsWithData.length;
+    const gpa = officialGpa(points, gpaUnits);
 
     let latinHonor: string;
-
-    // Basic eligibility requirements (use raw GPA for decisions)
     if (!residencyChecked) latinHonor = "No, did not complete 70% of courses at APC";
     else if (hasFailingGrade) latinHonor = "No, has failing grade (0.0)";
-    else if (totalRGrades > 6) latinHonor = "No, more than 6 R grades";
-    else if (rawAverageGPA < 3.0) latinHonor = "No, CGPA below 3.0";
-    // Honors classification (per official APC policy) — raw values, no rounding
-    else if (rawAverageGPA >= 3.80) latinHonor = "Summa Cum Laude";
-    else if (rawAverageGPA >= 3.60) latinHonor = "Magna Cum Laude";
-    else if (rawAverageGPA >= 3.40) latinHonor = "Cum Laude";
-    else latinHonor = "Academic Distinction";
+    else if (totalRGrades > MAX_TOTAL_REPEATS) latinHonor = `No, more than ${MAX_TOTAL_REPEATS} R grades`;
+    else latinHonor = latinHonorFor(gpa) ?? "No, CGPA below 3.0";
 
-    return { overallGPA: truncateToDecimals(rawAverageGPA, 4).toFixed(4), latinHonor };
-  }, [yearStats, residencyChecked, hasFailingGrade, totalRGrades]);
+    return { overallGPA: gpa.toFixed(2), preciseGPA: preciseGpa(points, gpaUnits).toFixed(4), latinHonor };
+  }, [termsData, residencyChecked, hasFailingGrade, totalRGrades]);
 
   const liteStats = React.useMemo(() => {
-    const stats: Record<string, { gpa: number; eligible: string; totalUnits: number }> = {};
+    const stats: Record<string, ReturnType<typeof calcLiteStats>> = {};
     Object.entries(liteData).forEach(([year, data]) => {
       stats[year] = calcLiteStats(data, showUnits, year);
     });
@@ -437,31 +436,26 @@ export default function HonorsCalcu() {
   }, [liteData, showUnits]);
 
   const liteLatinHonorsSummary = React.useMemo(() => {
-    const yearsWithData = Object.values(liteStats).filter(s => s.gpa > 0);
-    if (yearsWithData.length === 0) return { overallGPA: "0.00", latinHonor: "-", rawGPA: 0 };
+    const { points, weight, weighted } = combineTermAverages(Object.values(liteData).flatMap(liteTerms), showUnits);
+    if (weight === 0) return { overallGPA: "0.00", preciseGPA: null, latinHonor: "-", gpa: 0, weighted };
 
-    const rawAverageGPA = yearsWithData.reduce((sum, s) => sum + s.gpa, 0) / yearsWithData.length;
+    const gpa = officialGpa(points, weight);
 
     let latinHonor: string;
     if (!residencyChecked) latinHonor = "No, did not complete 70% of courses at APC";
     else if (!noFailsChecked) latinHonor = "No, has failing grade (0.0)";
-    else if (!noExcessRepeatsChecked) latinHonor = "No, more than 6 R grades";
-    else if (rawAverageGPA < 3.0) latinHonor = "No, CGPA below 3.0";
-    else if (rawAverageGPA >= 3.80) latinHonor = "Summa Cum Laude";
-    else if (rawAverageGPA >= 3.60) latinHonor = "Magna Cum Laude";
-    else if (rawAverageGPA >= 3.40) latinHonor = "Cum Laude";
-    else latinHonor = "Academic Distinction";
+    else if (!noExcessRepeatsChecked) latinHonor = `No, more than ${MAX_TOTAL_REPEATS} R grades`;
+    else latinHonor = latinHonorFor(gpa) ?? "No, CGPA below 3.0";
 
-    return { overallGPA: truncateToDecimals(rawAverageGPA, 4).toFixed(4), latinHonor, rawGPA: rawAverageGPA };
-  }, [liteStats, residencyChecked, noFailsChecked, noExcessRepeatsChecked]);
+    return { overallGPA: gpa.toFixed(2), preciseGPA: preciseGpa(points, weight).toFixed(4), latinHonor, gpa, weighted };
+  }, [liteData, showUnits, residencyChecked, noFailsChecked, noExcessRepeatsChecked]);
 
   // Lite Mode averages term grades instead of individual subject grades, so a result
   // sitting right on a Latin Honors cutoff may flip once precise subject-level data is used.
   const liteThresholdWarning = React.useMemo(() => {
     if (liteLatinHonorsSummary.latinHonor === "-") return false;
     const margin = 0.02;
-    const thresholds = [3.0, 3.40, 3.60, 3.80];
-    return thresholds.some(t => Math.abs(liteLatinHonorsSummary.rawGPA - t) <= margin);
+    return LATIN_HONOR_CUTOFFS.some(({ min }) => Math.abs(liteLatinHonorsSummary.gpa - min) <= margin + 1e-9);
   }, [liteLatinHonorsSummary]);
 
   const topSummaryYearKey = "Year 1";
@@ -531,24 +525,17 @@ export default function HonorsCalcu() {
           for (const [code, data] of Object.entries(subjects)) {
             const gradeUpper = data.grade.toUpperCase();
             let gradeStr = data.grade;
-            let gradeNum: number;
 
-            if (gradeUpper === "R") {
-              gradeNum = 0;
-            } else if (gradeUpper === "NG") {
-              gradeNum = 0;
-            } else {
-              gradeNum = parseFloat(data.grade) || 0;
+            if (gradeUpper !== "R" && gradeUpper !== "NG") {
+              const gradeNum = parseFloat(data.grade) || 0;
               gradeStr = gradeNum > 0 ? gradeNum.toString() : data.grade;
             }
-
-            const honorPoints = (gradeUpper === "R" || gradeUpper === "NG") ? 0 : gradeNum * data.units;
 
             rows.push({
               subjectCode: code,
               unit: data.units,
               grade: gradeStr,
-              honorPoints,
+              honorPoints: honorPoints({ subjectCode: code, unit: data.units, grade: gradeStr }),
             });
           }
           newTermsData[termKey] = rows;
@@ -687,6 +674,9 @@ export default function HonorsCalcu() {
                   <p className="text-3xl font-bold tracking-tight text-foreground">
                     {liteLatinHonorsSummary.overallGPA}
                   </p>
+                  {liteLatinHonorsSummary.preciseGPA && (
+                    <p className="text-xs text-muted-foreground mt-1">{liteLatinHonorsSummary.preciseGPA} before rounding</p>
+                  )}
                 </div>
                 <div className="flex flex-col items-center px-8 py-2">
                   <p className="text-sm text-muted-foreground mb-1">Latin Honor</p>
@@ -708,6 +698,9 @@ export default function HonorsCalcu() {
                   <p className="text-3xl font-bold tracking-tight text-foreground">
                     {latinHonorsSummary.overallGPA}
                   </p>
+                  {latinHonorsSummary.preciseGPA && (
+                    <p className="text-xs text-muted-foreground mt-1">{latinHonorsSummary.preciseGPA} before rounding</p>
+                  )}
                 </div>
                 <div className="flex flex-col items-center px-8 py-2">
                   <p className="text-sm text-muted-foreground mb-1">Latin Honor</p>
@@ -719,6 +712,13 @@ export default function HonorsCalcu() {
             )}
           </AnimatePresence>
         </div>
+
+        {liteMode && liteLatinHonorsSummary.latinHonor !== "-" && !liteLatinHonorsSummary.weighted && (
+          <p className="text-center text-xs text-muted-foreground mb-10 max-w-xl mx-auto">
+            This is an estimate that counts every term equally. APC weights grades by units, so turn on
+            &ldquo;Include Units?&rdquo; and fill in the units of each term for a closer result.
+          </p>
+        )}
 
         {liteMode && liteThresholdWarning && (
           <div className="flex justify-center mb-10">
@@ -923,7 +923,7 @@ export default function HonorsCalcu() {
                   )}
                 </AnimatePresence>
 
-                {((liteMode && liteStats[yearKey]?.gpa > 0) || (!liteMode && yearStats[yearKey])) && (
+                {((liteMode && liteStats[yearKey]?.hasData) || (!liteMode && yearStats[yearKey])) && (
                   <div className="flex flex-wrap justify-center mt-6 gap-4">
                     <div className="rounded-lg border bg-card px-6 py-4 shadow-sm text-center min-w-[140px]">
                       <p className="text-sm text-muted-foreground mb-1">{liteMode ? "Average GPA" : "Current GPA"}</p>
@@ -954,10 +954,4 @@ export default function HonorsCalcu() {
       <Footer />
     </div>
   );
-}
-
-// Truncate a number to `decimals` places without rounding (e.g. 3.7999 -> 3.79)
-function truncateToDecimals(num: number, decimals: number) {
-  const factor = Math.pow(10, decimals);
-  return Math.trunc(num * factor) / factor;
 }
