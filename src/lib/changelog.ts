@@ -6,8 +6,12 @@ export interface ChangelogEntry {
   is_visible: boolean;
 }
 
-/** The key used in localStorage to persist the last-seen changelog ID. */
-export const CHANGELOG_STORAGE_KEY = "lastSeenChangelogId";
+/**
+ * The key used in localStorage to persist the last-seen changelog ID.
+ * Renamed from "lastSeenChangelogId", which may hold ids from entries that were
+ * generated during deployment and never existed in update-logs.json.
+ */
+export const CHANGELOG_STORAGE_KEY = "lastSeenUpdateId";
 
 /**
  * Maximum number of entries shown to a brand-new visitor (no localStorage).
