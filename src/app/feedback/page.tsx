@@ -6,12 +6,12 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Select } from "@/components/ui/select"
 import { Label } from "@/components/ui/label"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { ArrowLeft, MessageSquare, CheckCircle2, AlertCircle, Loader2, Clock } from "lucide-react"
+import { CheckCircle2, AlertCircle, Loader2, Clock } from "lucide-react"
 import Link from "next/link"
 import { Header } from "@/components/Header"
 import { Footer } from "@/components/Footer"
+import { FEEDBACK_COOLDOWN_MS, cooldownLeft, detectBrowser, detectOS } from "@/lib/feedback"
 
 interface UserContext {
   browser: string
@@ -24,15 +24,12 @@ interface FormData {
   feedbackType: string
   subject: string
   message: string
-  contactInfo: string
-  consent: boolean
 }
 
 interface FormErrors {
   feedbackType?: string
   subject?: string
   message?: string
-  consent?: string
 }
 
 type SubmissionStatus = 'idle' | 'submitting' | 'success' | 'error' | 'cooldown'
@@ -42,8 +39,6 @@ export default function FeedbackPage() {
     feedbackType: '',
     subject: '',
     message: '',
-    contactInfo: '',
-    consent: false,
   })
 
   const [userContext, setUserContext] = useState<UserContext | null>(null)
@@ -57,35 +52,10 @@ export default function FeedbackPage() {
 
   // Capture user context on component mount
   useEffect(() => {
-    const getBrowserInfo = () => {
-      const ua = navigator.userAgent
-      let browserName = 'Unknown'
-      
-      if (ua.includes('Firefox')) browserName = 'Firefox'
-      else if (ua.includes('Chrome')) browserName = 'Chrome'
-      else if (ua.includes('Safari')) browserName = 'Safari'
-      else if (ua.includes('Edge')) browserName = 'Edge'
-      else if (ua.includes('Opera')) browserName = 'Opera'
-      
-      return browserName
-    }
-
-    const getOSInfo = () => {
-      const ua = navigator.userAgent
-      let osName = 'Unknown'
-      
-      if (ua.includes('Win')) osName = 'Windows'
-      else if (ua.includes('Mac')) osName = 'macOS'
-      else if (ua.includes('Linux')) osName = 'Linux'
-      else if (ua.includes('Android')) osName = 'Android'
-      else if (ua.includes('iOS')) osName = 'iOS'
-      
-      return osName
-    }
-
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- browser details are only available after the page loads
     setUserContext({
-      browser: getBrowserInfo(),
-      os: getOSInfo(),
+      browser: detectBrowser(navigator.userAgent),
+      os: detectOS(navigator.userAgent),
       screenResolution: `${window.screen.width}x${window.screen.height}`,
       timestamp: new Date().toISOString(),
     })
@@ -93,9 +63,10 @@ export default function FeedbackPage() {
     // Check for existing cooldown
     const storedCooldown = localStorage.getItem('feedbackCooldown')
     if (storedCooldown) {
-      const cooldownTime = parseInt(storedCooldown)
-      if (Date.now() < cooldownTime) {
-        setCooldownUntil(cooldownTime)
+      const waitMs = cooldownLeft(storedCooldown)
+      if (waitMs > 0) {
+        setCooldownUntil(Date.now() + waitMs)
+        setCooldownMinutes(Math.ceil(waitMs / 1000 / 60))
         setStatus('cooldown')
       } else {
         localStorage.removeItem('feedbackCooldown')
@@ -160,11 +131,6 @@ export default function FeedbackPage() {
       isValid = false
     }
 
-    if (formData.contactInfo.trim() && !formData.consent) {
-      errors.consent = 'Please consent to be contacted if you provide contact information'
-      isValid = false
-    }
-
     setFormErrors(errors)
     return isValid
   }
@@ -207,30 +173,31 @@ export default function FeedbackPage() {
         }),
       })
 
-      const data = await response.json()
+      // The body may not be JSON, such as when the firewall blocks the request
+      const data = await response.json().catch(() => null)
 
-      if (!response.ok) {
-        if (response.status === 429) {
-          // Rate limit from server
-          setErrorMessage(data.error || 'Too many submissions. Please try again later.')
-          setStatus('error')
-          
-          // Set client-side cooldown if server provides one
-          if (data.resetIn) {
-            const cooldown = Date.now() + (data.resetIn * 60 * 1000)
-            setCooldownUntil(cooldown)
-            localStorage.setItem('feedbackCooldown', cooldown.toString())
-          }
-          return
+      if (!response.ok || !data) {
+        setErrorMessage(
+          data?.error ??
+            (response.status === 429
+              ? 'Too many attempts. Please wait a few minutes and try again.'
+              : "We couldn't send your feedback right now. Please try again later.")
+        )
+        setStatus('error')
+
+        // Only a previously accepted submission starts a wait
+        if (response.status === 429 && data?.resetIn) {
+          const cooldown = Date.now() + (data.resetIn * 60 * 1000)
+          setCooldownUntil(cooldown)
+          localStorage.setItem('feedbackCooldown', cooldown.toString())
         }
-        throw new Error(data.error || 'Failed to submit feedback')
+        return
       }
 
       setStatus('success')
       setIssueNumber(data.issueNumber)
       
-      // Set cooldown (3 minutes)
-      const cooldown = Date.now() + (3 * 60 * 1000)
+      const cooldown = Date.now() + FEEDBACK_COOLDOWN_MS
       setCooldownUntil(cooldown)
       localStorage.setItem('feedbackCooldown', cooldown.toString())
       
@@ -239,20 +206,18 @@ export default function FeedbackPage() {
         feedbackType: '',
         subject: '',
         message: '',
-        contactInfo: '',
-        consent: false,
       })
       setFormErrors({})
-    } catch (error) {
+    } catch {
       setStatus('error')
-      setErrorMessage(error instanceof Error ? error.message : 'An unexpected error occurred')
+      setErrorMessage("We couldn't send your feedback. Please check your internet connection and try again.")
     }
   }
 
-  const handleInputChange = (field: keyof FormData, value: string | boolean) => {
+  const handleInputChange = (field: keyof FormData, value: string) => {
     setFormData(prev => ({ ...prev, [field]: value }))
     // Clear error for this field when user starts typing
-    if (field !== 'contactInfo' && field !== 'consent' && formErrors[field as keyof FormErrors]) {
+    if (formErrors[field]) {
       setFormErrors(prev => ({ ...prev, [field]: undefined }))
     }
   }
@@ -399,36 +364,6 @@ export default function FeedbackPage() {
                     )}
                   </div>
 
-                  {/* Contact Info (Optional) */}
-                  <div className="space-y-2">
-                    <Label htmlFor="contactInfo">
-                      Contact Information (Optional)
-                    </Label>
-                    <Input
-                      id="contactInfo"
-                      placeholder="Email or username for follow-up"
-                      value={formData.contactInfo}
-                      onChange={(e) => handleInputChange('contactInfo', e.target.value)}
-                      disabled={status === 'submitting'}
-                    />
-                    {formData.contactInfo.trim() && (
-                      <div className="flex items-start gap-2 mt-2">
-                        <Checkbox
-                          id="consent"
-                          checked={formData.consent}
-                          onChange={(e) => handleInputChange('consent', (e.target as HTMLInputElement).checked)}
-                          disabled={status === 'submitting'}
-                        />
-                        <Label htmlFor="consent" className="text-xs font-normal cursor-pointer">
-                          I consent to be contacted regarding this feedback
-                        </Label>
-                      </div>
-                    )}
-                    {formErrors.consent && (
-                      <p className="text-sm text-red-500">{formErrors.consent}</p>
-                    )}
-                  </div>
-
                   {/* User Context Display */}
                   {userContext && (
                     <div className="space-y-2">
@@ -451,9 +386,14 @@ export default function FeedbackPage() {
                       <div>
                         <p className="font-medium text-red-900 dark:text-red-100">Submission Failed</p>
                         <p className="text-sm text-red-700 dark:text-red-300">{errorMessage}</p>
+                        <p className="text-sm text-red-700 dark:text-red-300">What you typed is still here.</p>
                       </div>
                     </div>
                   )}
+
+                  <p className="text-sm text-muted-foreground">
+                    Your feedback will be posted publicly on GitHub. Please don&apos;t include personal information.
+                  </p>
 
                   {/* Submit Button */}
                   <div className="flex justify-end gap-3">
@@ -494,7 +434,7 @@ export default function FeedbackPage() {
                 <ul className="space-y-2 text-sm text-muted-foreground">
                   <li className="flex items-center gap-2">
                     <span className="text-foreground flex-shrink-0">•</span>
-                    <span>Your feedback is automatically converted into a GitHub Issue in our development repository</span>
+                    <span>Your feedback is automatically posted as a public GitHub Issue in our development repository</span>
                   </li>
                   <li className="flex items-center gap-2">
                     <span className="text-foreground flex-shrink-0">•</span>
@@ -502,7 +442,7 @@ export default function FeedbackPage() {
                   </li>
                   <li className="flex items-center gap-2">
                     <span className="text-foreground flex-shrink-0">•</span>
-                    <span>If you provided contact information, we may reach out for clarification or updates</span>
+                    <span>You can follow the issue on GitHub to see updates or add more details</span>
                   </li>
                 </ul>
                 <div className="mt-4 pt-4 border-t">

@@ -1,19 +1,26 @@
 "use client"
 import * as React from 'react';
-import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { ArrowLeft, Calculator, Zap, Award, Upload } from "lucide-react";
-import Link from "next/link";
+import { Calculator, Zap, Upload } from "lucide-react";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { motion, AnimatePresence } from "framer-motion";
 import { Input } from '@/components/ui/input';
 import { cn } from "@/lib/utils";
+import {
+  computeFullStats,
+  computeFullSummary,
+  computeLiteStats,
+  computeLiteSummary,
+  computePeStats,
+  isCounted,
+  isNearShsCutoff,
+  type ShsLiteYear,
+} from "@/lib/shs-honors";
+import { ImportSummary } from "@/components/ImportSummary";
+import { importShsGrades, type ImportSummary as ImportSummaryData, type ShsRow } from "@/lib/import-grades";
 
-interface SHSRowData {
-  subjectCode: string;
-  grade: string;
-}
+type SHSRowData = ShsRow;
 
 // ── Custom SHS Term Table Component for Full Mode ──
 interface SHSTermTableProps {
@@ -60,7 +67,7 @@ const SHSTermTable = React.memo(({ term, initialRows, onChange, onEdge }: SHSTer
   }, [rows, term, onChange]);
 
   const totals = React.useMemo(() => {
-    const validRows = rows.filter(row => row.subjectCode.trim() !== '' && row.grade.trim() !== '');
+    const validRows = rows.filter(isCounted);
     const totalSubjects = validRows.length;
     const totalGradePoints = validRows.reduce((sum, row) => sum + parseFloat(row.grade), 0);
     const average = totalSubjects > 0 ? (totalGradePoints / totalSubjects).toFixed(2) : '0.00';
@@ -292,7 +299,7 @@ export default function SHSHonorsCalcu() {
   const [liteMode, setLiteMode] = React.useState(true);
   const [strictGradesMode, setStrictGradesMode] = React.useState(false);
   const [peGrades, setPeGrades] = React.useState({ pe1: "", pe2: "", pe3: "", pe4: "" });
-  const [liteData, setLiteData] = React.useState<Record<string, { term1: string; term2: string; term3: string; hasLowerThan85: boolean }>>({
+  const [liteData, setLiteData] = React.useState<Record<string, ShsLiteYear>>({
     "Grade 11": { term1: "", term2: "", term3: "", hasLowerThan85: false },
     "Grade 12": { term1: "", term2: "", term3: "", hasLowerThan85: false },
   });
@@ -300,11 +307,14 @@ export default function SHSHonorsCalcu() {
   const [fullData, setFullData] = React.useState<Record<string, SHSRowData[]>>({});
 
   const fullDataRef = React.useRef(fullData);
-  fullDataRef.current = fullData;
+  React.useEffect(() => { fullDataRef.current = fullData; }, [fullData]);
 
   // ── JSON Import ──
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const [importError, setImportError] = React.useState<string | null>(null);
+  const [importSummary, setImportSummary] = React.useState<ImportSummaryData | null>(null);
+  // Changes with every import so all tables start over and no old rows remain
+  const [importCount, setImportCount] = React.useState(0);
 
   const handleJsonImport = React.useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -313,137 +323,21 @@ export default function SHSHonorsCalcu() {
     const reader = new FileReader();
     reader.onload = (evt) => {
       try {
-        const json = JSON.parse(evt.target?.result as string);
-        const grades: Array<{
-          subject_id: string;
-          subject_code: string;
-          units: string;
-          grade: string;
-          period_id: number;
-          subject?: { id: string; name: string };
-          term: { school_year: string; term: string };
-        }> = json.grades || [];
-
-        if (grades.length === 0) {
-          setImportError("No grades found in the JSON. Make sure you copied the full response from the RAMS gradesviewer network request.");
+        const result = importShsGrades(JSON.parse(evt.target?.result as string));
+        if ("error" in result) {
+          setImportError(result.error);
           return;
         }
 
-        setImportError(null);
-
-        // Find min school_year to identify Grade 11 vs 12
-        const uniqueYears = [...new Set(grades.map(g => parseInt(g.term.school_year)))].filter(y => !isNaN(y)).sort();
-
-        if (uniqueYears.length === 0) {
-          setImportError("No valid school years found in the JSON.");
-          return;
-        }
-        const minYear = uniqueYears[0];
-
-        interface GroupedGrade {
-          termKey: string;
-          subjectCode: string;
-          subjectName: string;
-          period5Grade: number | null;
-          period6Grade: number | null;
-        }
-
-        const groups: Record<string, GroupedGrade> = {};
-
-        for (const entry of grades) {
-          const yearVal = parseInt(entry.term.school_year);
-          if (isNaN(yearVal)) continue;
-
-          let gradeYear = "";
-          if (yearVal === minYear) {
-            gradeYear = "Grade 11";
-          } else if (yearVal >= minYear + 1) {
-            gradeYear = "Grade 12";
-          } else {
-            continue;
-          }
-
-          const termKey = `${gradeYear} Term ${entry.term.term}`;
-          const subjectId = entry.subject_id || entry.subject_code || entry.subject?.id || entry.subject?.name || "";
-          if (!subjectId) continue;
-
-          const key = `${termKey}_${subjectId}`;
-          if (!groups[key]) {
-            groups[key] = {
-              termKey,
-              subjectCode: entry.subject_code || "",
-              subjectName: entry.subject?.name || "",
-              period5Grade: null,
-              period6Grade: null,
-            };
-          }
-
-          const gradeVal = parseFloat(entry.grade);
-          if (!isNaN(gradeVal)) {
-            if (entry.period_id === 5) {
-              groups[key].period5Grade = gradeVal;
-            } else if (entry.period_id === 6) {
-              groups[key].period6Grade = gradeVal;
-            } else {
-              groups[key].period6Grade = gradeVal;
-            }
-          }
-        }
-
-        const newFullData: Record<string, SHSRowData[]> = {
-          "Grade 11 Term 1": [],
-          "Grade 11 Term 2": [],
-          "Grade 11 Term 3": [],
-          "Grade 12 Term 1": [],
-          "Grade 12 Term 2": [],
-          "Grade 12 Term 3": [],
-        };
-
-        const newPeGrades = { pe1: "", pe2: "", pe3: "", pe4: "" };
-
-        for (const group of Object.values(groups)) {
-          let finalGradeVal: number;
-          if (group.period5Grade !== null && group.period6Grade !== null) {
-            finalGradeVal = (group.period5Grade + group.period6Grade) / 2;
-          } else if (group.period6Grade !== null) {
-            finalGradeVal = group.period6Grade;
-          } else if (group.period5Grade !== null) {
-            finalGradeVal = group.period5Grade;
-          } else {
-            continue;
-          }
-
-          const gradeStr = finalGradeVal % 1 === 0 ? finalGradeVal.toString() : finalGradeVal.toFixed(1);
-          const subCode = group.subjectCode.toUpperCase();
-          const subName = group.subjectName.toUpperCase();
-
-          if (subCode === "SHPEH01" || subName.includes("PHYSICAL EDUCATION AND HEALTH 1")) {
-            newPeGrades.pe1 = gradeStr;
-          } else if (subCode === "SHPEH02" || subName.includes("PHYSICAL EDUCATION AND HEALTH 2")) {
-            newPeGrades.pe2 = gradeStr;
-          } else if (subCode === "SHPEH03" || subName.includes("PHYSICAL EDUCATION AND HEALTH 3")) {
-            newPeGrades.pe3 = gradeStr;
-          } else if (subCode === "SHPEH04" || subName.includes("PHYSICAL EDUCATION AND HEALTH 4")) {
-            newPeGrades.pe4 = gradeStr;
-          } else {
-            if (newFullData[group.termKey]) {
-              newFullData[group.termKey].push({
-                subjectCode: group.subjectCode,
-                grade: gradeStr,
-              });
-            }
-          }
-        }
-
-        Object.keys(newFullData).forEach(termKey => {
-          const rows = newFullData[termKey];
-          while (rows.length < 4) {
-            rows.push({ subjectCode: "", grade: "" });
-          }
+        Object.values(result.terms).forEach(rows => {
+          while (rows.length < 4) rows.push({ subjectCode: "", grade: "" });
         });
 
-        setFullData(newFullData);
-        setPeGrades(newPeGrades);
+        setImportError(null);
+        setImportSummary(result.summary);
+        setImportCount(count => count + 1);
+        setFullData(result.terms);
+        setPeGrades(result.pe);
         setLiteMode(false);
         setStrictGradesMode(true);
       } catch (err) {
@@ -459,6 +353,7 @@ export default function SHSHonorsCalcu() {
   React.useEffect(() => {
     try {
       const savedLiteMode = localStorage.getItem("shsLiteMode");
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- saved data can only be read after the page loads
       if (savedLiteMode !== null) setLiteMode(JSON.parse(savedLiteMode));
 
       const savedStrictGrades = localStorage.getItem("shsStrictGradesMode");
@@ -487,7 +382,7 @@ export default function SHSHonorsCalcu() {
         const cleaned: Record<string, SHSRowData[]> = {};
         Object.entries(parsed).forEach(([termKey, rows]) => {
           if (Array.isArray(rows)) {
-            cleaned[termKey] = rows.map((row: any) => ({
+            cleaned[termKey] = rows.map((row: Partial<SHSRowData>) => ({
               subjectCode: row.subjectCode || "",
               grade: row.grade || ""
             }));
@@ -639,273 +534,23 @@ export default function SHSHonorsCalcu() {
 
   // ── Calculation Logic ──
 
-  const peStats = React.useMemo(() => {
-    const pe1Val = parseFloat(peGrades.pe1);
-    const pe2Val = parseFloat(peGrades.pe2);
-    const pe3Val = parseFloat(peGrades.pe3);
-    const pe4Val = parseFloat(peGrades.pe4);
-
-    const hasPE1 = !isNaN(pe1Val) && pe1Val >= 0 && peGrades.pe1 !== "";
-    const hasPE2 = !isNaN(pe2Val) && pe2Val >= 0 && peGrades.pe2 !== "";
-    const hasPE3 = !isNaN(pe3Val) && pe3Val >= 0 && peGrades.pe3 !== "";
-    const hasPE4 = !isNaN(pe4Val) && pe4Val >= 0 && peGrades.pe4 !== "";
-
-    let midtermPE = 0;
-    let endtermPE = 0;
-    let finalPE = 0;
-
-    const hasMidterm = hasPE1 && hasPE2;
-    const hasEndterm = hasPE3 && hasPE4;
-
-    if (hasMidterm) {
-      midtermPE = (pe1Val + pe2Val) / 2;
-    }
-    if (hasEndterm) {
-      endtermPE = (pe3Val + pe4Val) / 2;
-    }
-
-    if (hasMidterm && hasEndterm) {
-      finalPE = (midtermPE + endtermPE) / 2;
-    } else if (hasMidterm) {
-      finalPE = midtermPE;
-    } else if (hasEndterm) {
-      finalPE = endtermPE;
-    }
-
-    return {
-      midtermPE,
-      endtermPE,
-      finalPE,
-      hasMidterm,
-      hasEndterm,
-      hasPE: hasMidterm || hasEndterm,
-    };
-  }, [peGrades]);
+  const peStats = React.useMemo(() => computePeStats(peGrades), [peGrades]);
 
   // Lite Mode Calculation Stats
-  const liteStats = React.useMemo(() => {
-    const stats: Record<string, { average: number; eligible: string; award: string; hasTermBelow85: boolean }> = {};
-
-    Object.entries(liteData).forEach(([year, data]) => {
-      const t1 = parseFloat(data.term1);
-      const t2 = parseFloat(data.term2);
-      const t3 = parseFloat(data.term3);
-
-      const terms = [t1, t2, t3].filter(v => !isNaN(v) && v > 0);
-      if (terms.length === 0) {
-        stats[year] = { average: 0, eligible: "No data", award: "None", hasTermBelow85: false };
-        return;
-      }
-
-      const avg = terms.reduce((a, b) => a + b, 0) / terms.length;
-      const hasTermBelow85 = terms.some(v => v < 85.00);
-
-      let award = "None";
-      let eligible = "No";
-
-      if (data.hasLowerThan85) {
-        eligible = "No, has grade lower than 85.00";
-      } else if (hasTermBelow85) {
-        eligible = "No, term average below 85.00";
-      } else if (avg >= 88.00) {
-        eligible = "Yes";
-        if (avg >= 97.00) award = "With Highest Honors";
-        else if (avg >= 93.00) award = "With High Honors";
-        else award = "With Honors";
-      } else {
-        eligible = "No, average below 88.00";
-      }
-
-      stats[year] = { average: avg, eligible, award, hasTermBelow85 };
-    });
-
-    return stats;
-  }, [liteData]);
+  const liteStats = React.useMemo(() => computeLiteStats(liteData), [liteData]);
 
   // Lite Mode Overall Summary
-  const liteSummary = React.useMemo(() => {
-    const years = Object.values(liteStats).filter(s => s.average > 0);
-    if (years.length === 0) return { overallAverage: "0.00", overallAward: "None", reason: "No data entered" };
-
-    const sum = years.reduce((acc, curr) => acc + curr.average, 0);
-    const overallAverage = sum / years.length;
-
-    const hasAnyLowerThan85 = Object.entries(liteData).some(([year, data]) => {
-      const stats = liteStats[year];
-      return data.hasLowerThan85 || stats.hasTermBelow85;
-    });
-
-    let overallAward = "None";
-    let reason = "";
-
-    if (hasAnyLowerThan85) {
-      reason = "Has subject grade or term average below 85.00";
-    } else if (overallAverage >= 88.00) {
-      if (overallAverage >= 97.00) overallAward = "With Highest Honors";
-      else if (overallAverage >= 93.00) overallAward = "With High Honors";
-      else overallAward = "With Honors";
-    } else {
-      reason = "Overall General Average below 88.00";
-    }
-
-    return {
-      overallAverage: overallAverage.toFixed(2),
-      overallAward,
-      reason,
-      rawAverage: overallAverage
-    };
-  }, [liteStats, liteData]);
+  const liteSummary = React.useMemo(() => computeLiteSummary(liteData, liteStats), [liteStats, liteData]);
 
   // Lite Mode averages term grades instead of individual subject grades, so a result
   // sitting right on an honors cutoff may flip once precise subject-level data is used.
-  const liteThresholdWarning = React.useMemo(() => {
-    if (liteSummary.rawAverage === undefined) return false;
-    const margin = 0.5;
-    const thresholds = [88.00, 93.00, 97.00];
-    return thresholds.some(t => Math.abs((liteSummary.rawAverage as number) - t) <= margin);
-  }, [liteSummary]);
+  const liteThresholdWarning = React.useMemo(() => isNearShsCutoff(liteSummary.rawAverage), [liteSummary]);
 
   // Full Mode Calculation Stats
-  const fullStats = React.useMemo(() => {
-    const stats: Record<string, { average: number; eligible: string; award: string; hasLowerThan85: boolean; totalSubjects: number }> = {};
-    const years = ["Grade 11", "Grade 12"];
-
-    years.forEach(year => {
-      const termKeys = [`${year} Term 1`, `${year} Term 2`, `${year} Term 3`];
-      const validRows: SHSRowData[] = [];
-
-      termKeys.forEach(term => {
-        const rows = fullData[term] || [];
-        rows.forEach(row => {
-          if (row.subjectCode.trim() !== '' && row.grade.trim() !== '') {
-            validRows.push(row);
-          }
-        });
-      });
-
-      let totalGradePoints = validRows.reduce((sum, r) => sum + parseFloat(r.grade), 0);
-      let totalSubjects = validRows.length;
-      let hasLowerThan85 = validRows.some(r => parseFloat(r.grade) < 85.00);
-
-      if (strictGradesMode) {
-        if (year === "Grade 11" && peStats.hasMidterm) {
-          totalGradePoints += peStats.midtermPE;
-          totalSubjects += 1;
-          if (peStats.midtermPE < 85.00) {
-            hasLowerThan85 = true;
-          }
-        } else if (year === "Grade 12" && peStats.hasEndterm) {
-          totalGradePoints += peStats.endtermPE;
-          totalSubjects += 1;
-          if (peStats.endtermPE < 85.00) {
-            hasLowerThan85 = true;
-          }
-        }
-      }
-
-      if (totalSubjects === 0) {
-        stats[year] = { average: 0, eligible: "No data", award: "None", hasLowerThan85: false, totalSubjects: 0 };
-        return;
-      }
-
-      const average = totalGradePoints / totalSubjects;
-      let award = "None";
-      let eligible = "No";
-
-      if (hasLowerThan85) {
-        eligible = "No, has grade lower than 85.00";
-      } else if (average >= 88.00) {
-        eligible = "Yes";
-        if (average >= 97.00) award = "With Highest Honors";
-        else if (average >= 93.00) award = "With High Honors";
-        else award = "With Honors";
-      } else {
-        eligible = "No, average below 88.00";
-      }
-
-      stats[year] = { average, eligible, award, hasLowerThan85, totalSubjects };
-    });
-
-    return stats;
-  }, [fullData, strictGradesMode, peStats]);
+  const fullStats = React.useMemo(() => computeFullStats(fullData, strictGradesMode, peStats), [fullData, strictGradesMode, peStats]);
 
   // Full Mode Overall Summary
-  const fullSummary = React.useMemo(() => {
-    const activeYears = Object.keys(fullStats).filter(year => fullStats[year].totalSubjects > 0);
-    if (activeYears.length === 0) return { overallAverage: "0.00", overallAward: "None", reason: "No subjects entered" };
-
-    let overallAverage = 0;
-    if (strictGradesMode) {
-      let totalGradePointsAll = 0;
-      let totalSubjectsAll = 0;
-
-      // Sum all G11 and G12 subjects
-      Object.entries(fullData).forEach(([termKey, rows]) => {
-        if (rows && Array.isArray(rows)) {
-          rows.forEach(row => {
-            if (row.subjectCode.trim() !== '' && row.grade.trim() !== '') {
-              totalGradePointsAll += parseFloat(row.grade);
-              totalSubjectsAll += 1;
-            }
-          });
-        }
-      });
-
-      // Add PE if active
-      if (peStats.hasPE) {
-        totalGradePointsAll += peStats.finalPE;
-        totalSubjectsAll += 1;
-      }
-
-      overallAverage = totalSubjectsAll > 0 ? (totalGradePointsAll / totalSubjectsAll) : 0;
-    } else {
-      // Overall SHS average is calculated as the simple average of Grade 11 average and Grade 12 average
-      const sum = activeYears.reduce((acc, year) => acc + fullStats[year].average, 0);
-      overallAverage = sum / activeYears.length;
-    }
-
-    let hasAnyLowerThan85 = false;
-
-    // Check subjects in tables
-    Object.entries(fullData).forEach(([termKey, rows]) => {
-      if (rows && Array.isArray(rows)) {
-        rows.forEach(row => {
-          if (row.subjectCode.trim() !== '' && row.grade.trim() !== '') {
-            if (parseFloat(row.grade) < 85.00) {
-              hasAnyLowerThan85 = true;
-            }
-          }
-        });
-      }
-    });
-
-    if (strictGradesMode) {
-      if (peStats.hasPE && peStats.finalPE < 85.00) {
-        hasAnyLowerThan85 = true;
-      }
-    } else {
-      hasAnyLowerThan85 = activeYears.some(year => fullStats[year].hasLowerThan85);
-    }
-
-    let overallAward = "None";
-    let reason = "";
-
-    if (hasAnyLowerThan85) {
-      reason = "Has subject grade below 85.00";
-    } else if (overallAverage >= 88.00) {
-      if (overallAverage >= 97.00) overallAward = "With Highest Honors";
-      else if (overallAverage >= 93.00) overallAward = "With High Honors";
-      else overallAward = "With Honors";
-    } else {
-      reason = "Overall General Average below 88.00";
-    }
-
-    return {
-      overallAverage: overallAverage.toFixed(2),
-      overallAward,
-      reason
-    };
-  }, [fullStats, fullData, strictGradesMode, peStats]);
+  const fullSummary = React.useMemo(() => computeFullSummary(fullData, fullStats, strictGradesMode, peStats), [fullStats, fullData, strictGradesMode, peStats]);
 
   const summary = liteMode ? liteSummary : fullSummary;
   const currentStats = liteMode ? liteStats : fullStats;
@@ -1053,7 +698,7 @@ export default function SHSHonorsCalcu() {
                 id="json-import-input"
               />
               <button
-                onClick={() => { setImportError(null); fileInputRef.current?.click(); }}
+                onClick={() => { setImportError(null); setImportSummary(null); fileInputRef.current?.click(); }}
                 className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer select-none hover:text-foreground transition-colors px-3 py-1.5 border border-border rounded-md hover:bg-muted"
               >
                 <Upload className="h-3.5 w-3.5" />
@@ -1070,6 +715,7 @@ export default function SHSHonorsCalcu() {
                 <button onClick={() => setImportError(null)} className="text-red-400 hover:text-red-600 shrink-0 text-base leading-none">×</button>
               </div>
             )}
+            {importSummary && <ImportSummary summary={importSummary} onDismiss={() => setImportSummary(null)} />}
           </div>
         </div>
 
@@ -1266,7 +912,7 @@ export default function SHSHonorsCalcu() {
             const stats = currentStats[yearKey];
             const hasData = liteMode
               ? !!(liteData[yearKey].term1 || liteData[yearKey].term2 || liteData[yearKey].term3)
-              : !!(stats && 'totalSubjects' in stats && (stats as any).totalSubjects > 0);
+              : !!(stats && 'totalSubjects' in stats && Number(stats.totalSubjects) > 0);
 
             return (
               <motion.section
@@ -1339,24 +985,15 @@ export default function SHSHonorsCalcu() {
                       exit={{ opacity: 0, x: 20 }}
                       className="grid md:grid-cols-3 gap-4 justify-center"
                     >
-                      <SHSTermTable
-                        term={`${yearKey} Term 1`}
-                        initialRows={fullData[`${yearKey} Term 1`]}
-                        onChange={handleTermChange}
-                        onEdge={handleEdge}
-                      />
-                      <SHSTermTable
-                        term={`${yearKey} Term 2`}
-                        initialRows={fullData[`${yearKey} Term 2`]}
-                        onChange={handleTermChange}
-                        onEdge={handleEdge}
-                      />
-                      <SHSTermTable
-                        term={`${yearKey} Term 3`}
-                        initialRows={fullData[`${yearKey} Term 3`]}
-                        onChange={handleTermChange}
-                        onEdge={handleEdge}
-                      />
+                      {[1, 2, 3].map(term => (
+                        <SHSTermTable
+                          key={`${term}-${importCount}`}
+                          term={`${yearKey} Term ${term}`}
+                          initialRows={fullData[`${yearKey} Term ${term}`]}
+                          onChange={handleTermChange}
+                          onEdge={handleEdge}
+                        />
+                      ))}
                     </motion.div>
                   )}
                 </AnimatePresence>

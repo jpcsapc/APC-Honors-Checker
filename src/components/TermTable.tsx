@@ -4,6 +4,7 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
 import { cn } from "@/lib/utils"
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { honorPoints, isGradeInput, isNatSer, isUnknownGrade, officialGpa, summarizeGrades } from '@/lib/grades';
 
 interface RowData {
   subjectCode: string;
@@ -12,11 +13,38 @@ interface RowData {
   honorPoints: number;
 }
 
+// Shared by the header, subject and total rows so the columns line up
+const COLUMNS = 'grid grid-cols-[2fr_0.8fr_0.9fr_1.1fr_1rem] gap-1.5 sm:gap-2';
+const CELL = 'px-2 sm:px-3 lg:px-2 xl:px-3';
+
 interface TermTableProps {
   term: string;
   onStatsChange?: (term: string, rows: RowData[]) => void;
   initialRows?: RowData[];
   onEdge?: (direction: "up" | "down" | "left" | "right", fromTerm: string, fromRow: number, fromCol: number) => void;
+}
+
+// Keeps what was typed (such as "1.") while the row stores the number
+function UnitInput({ unit, onUnitChange, ...props }: { unit: number; onUnitChange: (unit: number) => void } & Omit<React.ComponentProps<typeof Input>, 'value' | 'onChange'>) {
+  const [draft, setDraft] = useState('');
+  const value = (parseFloat(draft) || 0) === unit ? draft : String(unit || '');
+
+  return (
+    <Input
+      {...props}
+      type="text"
+      inputMode="decimal"
+      placeholder="0"
+      value={value}
+      onChange={(e) => {
+        const next = e.target.value;
+        if (/^\d*\.?\d*$/.test(next)) {
+          setDraft(next);
+          onUnitChange(parseFloat(next) || 0);
+        }
+      }}
+    />
+  );
 }
 
 export function TermTable({ term, onStatsChange, initialRows, onEdge }: TermTableProps) {
@@ -43,9 +71,6 @@ export function TermTable({ term, onStatsChange, initialRows, onEdge }: TermTabl
       lastInitialRowsRef.current = initialRows;
     }
   }, [initialRows]);
-
-  // Helper to check for NAT/SER subjects, ignoring case and allowing partials
-  const isNatSer = useCallback((code: string) => (code || '').toUpperCase().startsWith('NATSER'), []);
 
   // Debounce timer ref to prevent excessive parent updates
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -74,76 +99,16 @@ export function TermTable({ term, onStatsChange, initialRows, onEdge }: TermTabl
 
   // Memoize totals calculation to avoid recalculating on every render
   const totals = useMemo(() => {
-    const validRows = rows.filter(row => {
-      const hasData = row.subjectCode.trim() !== '' && row.grade.trim() !== '' && row.unit > 0;
-      return hasData && !isNatSer(row.subjectCode);
-    });
-    
-    const creditTotal = validRows.reduce((sum, row) => sum + Number(row.unit), 0);
-    const honorPointsTotal = validRows.reduce((sum, row) => sum + row.honorPoints, 0);
-    const gpa = creditTotal > 0 ? (honorPointsTotal / creditTotal).toFixed(2) : '0.00';
+    const summary = summarizeGrades(rows);
 
-    return { creditTotal, honorPointsTotal, gpa };
-  }, [rows, isNatSer]);
+    return {
+      creditTotal: summary.gpaUnits,
+      honorPointsTotal: summary.honorPoints,
+      gpa: officialGpa(summary.honorPoints, summary.gpaUnits).toFixed(2),
+    };
+  }, [rows]);
 
-  // Grade validator: only allows 0-4.0, R/r, or NG
-  const isValidGrade = useCallback((value: string): boolean => {
-    if (value === '') return true; // Allow empty for clearing
-    
-    // Allow R or r (fail/removal)
-    if (value.toUpperCase() === 'R') return true;
-    
-    // Allow NG (No Grade) - case insensitive
-    const upperValue = value.toUpperCase();
-    if (upperValue === 'N' || upperValue === 'NG') return true;
-    
-    // Allow numeric values with specific decimal rules
-    const numericRegex = /^\d*\.?\d*$/;
-    if (!numericRegex.test(value)) return false;
-    
-    // If it's a valid number, check range and decimal constraints
-    const numValue = parseFloat(value);
-    if (!isNaN(numValue)) {
-      // Must be between 0 and 4.0
-      if (numValue < 0 || numValue > 4.0) return false;
-      
-      // If value is 4 or greater, only allow exactly 4.0 or 4 (no decimals like 4.1, 4.5, etc.)
-      if (numValue >= 4) {
-        return numValue === 4.0;
-      }
-      
-      // For values below 4, check decimal places
-      const decimalPart = value.split('.')[1];
-      if (decimalPart !== undefined) {
-        // Special case: allow 0.0 (but not other .0 decimals like 1.0, 2.0, 3.0)
-        if (numValue === 0.0 && (decimalPart === '0' || decimalPart === '00')) {
-          return true;
-        }
-        
-        // Decimal must be between .1 and .99 (at least 1 digit, max 2 digits)
-        const decimalValue = parseInt(decimalPart, 10);
-        if (decimalValue === 0 || decimalValue < 1) {
-          return false; // Reject .0, .00 for grades other than 0
-        }
-        // Allow .1 to .99 (up to 2 decimal places)
-        return decimalPart.length <= 2;
-      }
-      
-      return true; // Allow whole numbers like 0, 1, 2, 3
-    }
-    
-    // Allow partial inputs like "1.", "3." for typing
-    if (value.endsWith('.')) {
-      const wholePart = parseFloat(value);
-      if (!isNaN(wholePart) && wholePart >= 0 && wholePart < 4) {
-        return true;
-      }
-      // For "4.", reject since 4 cannot have decimals
-      if (wholePart === 4) return false;
-    }
-    
-    return true;
-  }, []);
+  const hasUnknownGrade = rows.some(row => isUnknownGrade(row.grade));
 
   const updateRow = useCallback((index: number, field: keyof RowData, value: string | number) => {
     isEditingRef.current = true; // Mark as editing
@@ -153,18 +118,7 @@ export function TermTable({ term, onStatsChange, initialRows, onEdge }: TermTabl
 
       // Recalculate honor points for this row
       if (field === 'grade' || field === 'unit' || field === 'subjectCode') {
-        const subj = newRows[index].subjectCode;
-        // If this is a NAT/SER row, honor points are not applicable
-        if (isNatSer(subj)) {
-          newRows[index].honorPoints = 0;
-        } else {
-          const gradeStr = newRows[index].grade;
-          const gradeUpper = gradeStr.toUpperCase();
-          // R (fail) and NG (no grade) both count as 0
-          const grade = (gradeUpper === 'R' || gradeUpper === 'NG') ? 0 : parseFloat(gradeStr) || 0;
-          const unit = Number(newRows[index].unit) || 0;
-          newRows[index].honorPoints = grade * unit;
-        }
+        newRows[index].honorPoints = honorPoints(newRows[index]);
       }
 
       return newRows;
@@ -174,7 +128,7 @@ export function TermTable({ term, onStatsChange, initialRows, onEdge }: TermTabl
     setTimeout(() => {
       isEditingRef.current = false;
     }, 500);
-  }, [isNatSer]);
+  }, []);
 
   const addRow = useCallback(() => {
     if (rows.length < 10) {
@@ -270,13 +224,13 @@ export function TermTable({ term, onStatsChange, initialRows, onEdge }: TermTabl
 
   return (
     <Card className="shadow-md min-w-[250px] flex flex-col">
-      <CardContent className="flex flex-col">
+      <CardContent className="flex flex-col px-4 sm:px-6 lg:px-4 xl:px-6">
         <h2 className="text-lg font-semibold mb-2">{term}</h2>
-        <div className="grid grid-cols-[2fr_0.7fr_1fr_1fr] gap-2 text-sm font-medium mb-2">
+        <div className={cn(COLUMNS, "text-sm font-medium mb-2")}>
           <span>Subject Code</span>
           <span>Unit</span>
           <span>Grade</span>
-          <span className="relative left-[-12px]">Honor Pts</span>
+          <span>Honor Pts</span>
         </div>
 
         <div>
@@ -286,51 +240,46 @@ export function TermTable({ term, onStatsChange, initialRows, onEdge }: TermTabl
 
             return (
               <div key={i} className={cn(
-                "grid grid-cols-[2fr_0.7fr_1fr_1fr_auto] gap-2 mb-1 items-center",
+                COLUMNS,
+                "mb-1 items-center",
                 isNatSerRow && "opacity-60"
               )}>
                 {/* Subject Code Input */}
                 <Input
                   id={`cell-${term}-${i}-0`}
-                  placeholder="Subject Code"
+                  placeholder="Code"
                   value={row.subjectCode}
                   onChange={(e) => updateRow(i, 'subjectCode', e.target.value)}
                   onKeyDown={(e) => handleKeyDown(e, i, 0)}
                   type="text"
-                  className={cn(isNatSerRow && natSerClassName)}
+                  className={cn(CELL, isNatSerRow && natSerClassName)}
                 />
 
                 {/* Editable Unit Input */}
-                <Input
+                <UnitInput
                   id={`cell-${term}-${i}-1`}
-                  placeholder="0"
-                  value={row.unit || ''}
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    if (value === '' || /^\d+(\.\d+)?$/.test(value)) {
-                      updateRow(i, 'unit', parseFloat(value) || 0);
-                    }
-                  }}
+                  unit={row.unit}
+                  onUnitChange={(unit) => updateRow(i, 'unit', unit)}
                   onKeyDown={(e) => handleKeyDown(e, i, 1)}
-                  type="text"
-                  className={cn(isNatSerRow && natSerClassName)}
+                  className={cn(CELL, isNatSerRow && natSerClassName)}
                 />
 
                 {/* Grade Input */}
                 <Input
                   id={`cell-${term}-${i}-2`}
-                  placeholder="1.25, R, or NG"
+                  placeholder="3.5"
                   value={row.grade}
                   onChange={(e) => {
                     const value = e.target.value;
-                    if (isValidGrade(value)) {
+                    if (isGradeInput(value)) {
                       updateRow(i, 'grade', value);
                     }
                   }}
                   onKeyDown={(e) => handleKeyDown(e, i, 2)}
                   type="text"
                   autoComplete="off"
-                  className={cn(isNatSerRow && natSerClassName)}
+                  aria-invalid={isUnknownGrade(row.grade)}
+                  className={cn(CELL, isNatSerRow && natSerClassName, isUnknownGrade(row.grade) && "border-red-500 text-red-500")}
                 />
 
                 {/* Honor Points (readonly) */}
@@ -340,16 +289,16 @@ export function TermTable({ term, onStatsChange, initialRows, onEdge }: TermTabl
                       value="N/A"
                       readOnly
                       disabled
-                      className={cn(natSerClassName, "pointer-events-none")}
+                      className={cn(CELL, natSerClassName, "pointer-events-none")}
                       tabIndex={-1}
                     />
                   ) : (
                     <Input
                       placeholder="0.00"
-                      value={row.honorPoints.toFixed(2)}
+                      value={honorPoints(row).toFixed(2)}
                       readOnly
                       disabled
-                      className="bg-gray-100 dark:bg-gray-800 pointer-events-none cursor-not-allowed"
+                      className={cn(CELL, "bg-gray-100 dark:bg-gray-800 pointer-events-none cursor-not-allowed")}
                       tabIndex={-1}
                     />
                   )}
@@ -359,7 +308,7 @@ export function TermTable({ term, onStatsChange, initialRows, onEdge }: TermTabl
                 <button
                   onClick={() => removeRow(i)}
                   disabled={rows.length <= 1}
-                  className="text-red-500 hover:text-red-700 disabled:text-gray-400 disabled:cursor-not-allowed p-1"
+                  className="text-red-500 hover:text-red-700 disabled:text-gray-400 disabled:cursor-not-allowed"
                   title="Remove row"
                   tabIndex={-1}
                 >
@@ -370,11 +319,17 @@ export function TermTable({ term, onStatsChange, initialRows, onEdge }: TermTabl
           })}
         </div>
 
+        {hasUnknownGrade && (
+          <p className="text-xs text-red-500 mt-1">
+            Grades in red aren&apos;t on the APC scale, so they aren&apos;t counted.
+          </p>
+        )}
+
         {/* Totals + Add Row */}
         <div className="mt-2 pt-2">
           {/* Totals Row */}
           <div className="border-t-2 border-gray-300 pt-2 pb-6 dark:border-gray-700">
-            <div className="grid grid-cols-[2fr_0.7fr_1fr_1fr_auto] gap-2 text-sm font-semibold">
+            <div className={cn(COLUMNS, "text-sm font-semibold")}>
               <span className="text-gray-600 dark:text-gray-300">TOTAL</span>
               <span className="text-gray-900 dark:text-gray-100">{totals.creditTotal}</span>
               <span className="text-gray-600 dark:text-gray-300">GPA: {totals.gpa}</span>
