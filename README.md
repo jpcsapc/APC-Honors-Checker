@@ -133,6 +133,8 @@ src/
 - Optional contact information with consent checkbox
 - Real-time form validation
 - Success confirmation with issue number
+- Users wait 3 minutes after an accepted submission. Rejected or failed ones don't start the wait
+- To block abuse, add a rate limit rule in the Vercel project's **Firewall**: request path equals `/api/feedback`, 20 requests per 10 minutes, counted by IP address
 
 ### "What's New" Popup
 - Announcements are stored in `src/lib/update-logs.json`, and the popup shows exactly what is in that file

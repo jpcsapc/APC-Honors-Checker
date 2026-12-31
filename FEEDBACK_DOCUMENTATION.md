@@ -450,7 +450,7 @@ api/
 1. Remove `GITHUB_TOKEN` from `.env.local`
 2. Restart dev server
 3. Submit feedback
-4. **Expected**: Error "Server configuration error: GitHub token not set"
+4. **Expected**: Error "We couldn't send your feedback right now"
 
 ### Edge Cases
 
@@ -535,11 +535,12 @@ After running tests, verify:
     browser: string,
     os: string,
     screenResolution: string,
-    currentUrl: string,
     timestamp: string
   }
 }
 ```
+
+All `userContext` fields are required.
 
 #### Success Response (200)
 
@@ -554,23 +555,26 @@ After running tests, verify:
 
 #### Error Responses
 
-**400 Bad Request**
+**400 Bad Request**: something is missing or invalid. The message says what to fix.
 ```json
 {
-  "error": "Missing required fields"
+  "error": "Subject is required."
 }
 ```
 
-**500 Internal Server Error**
+**429 Too Many Requests**: this browser had feedback accepted less than 3 minutes ago. `resetIn` is in minutes.
 ```json
 {
-  "error": "Server configuration error: GitHub token not set"
+  "error": "Please wait 3 minutes before submitting again.",
+  "code": "RATE_LIMIT_EXCEEDED",
+  "resetIn": 3
 }
 ```
-or
+
+**503 Service Unavailable**: a setup or GitHub problem. The details are only in the server logs.
 ```json
 {
-  "error": "Failed to create issue in tracking system"
+  "error": "We couldn't send your feedback right now. Please try again later."
 }
 ```
 
@@ -613,10 +617,8 @@ Body:
 
 ### Rate Limiting
 
-GitHub API rate limits:
-- **Authenticated**: 5,000 requests/hour
-- **Per-resource**: Consider implementing client-side throttling
-- **Best practice**: Add rate limiting middleware for production
+- After GitHub accepts a submission, a cookie makes that browser wait 3 minutes. Rejected and failed submissions don't start the wait.
+- Clearing cookies removes the wait, so add a rate limit rule in the Vercel project's **Firewall** to block abuse: request path equals `/api/feedback`, 20 requests per 10 minutes, counted by IP address. Keep the limit generous, because students on campus Wi-Fi may share one IP address.
 
 ### Security Flow
 
@@ -628,8 +630,8 @@ GitHub API rate limits:
 
 ### Error Scenarios
 
-- ❌ Invalid token → "Server configuration error"
-- ❌ Network error → "Failed to create issue"
+- ❌ Invalid token → "We couldn't send your feedback right now"
+- ❌ Network error → "We couldn't send your feedback right now"
 - ❌ Validation error → Specific field errors
 - ✅ **Never expose**: token, internal errors, GitHub API details
 
@@ -637,14 +639,14 @@ GitHub API rate limits:
 
 ## Troubleshooting
 
-### Issue: "Server configuration error: GitHub token not set"
+### Issue: "We couldn't send your feedback right now" (the log says `GITHUB_TOKEN is not configured`)
 
 **Solution**: 
 1. Ensure `GITHUB_TOKEN` is set in `.env.local`
 2. Restart the dev server (`npm run dev`)
 3. Verify the token is correct and not expired
 
-### Issue: "Failed to create issue in tracking system"
+### Issue: "We couldn't send your feedback right now" (the log says GitHub rejected the issue or could not be reached)
 
 **Possible causes:**
 1. Invalid or expired GitHub token
@@ -723,11 +725,7 @@ The application can be deployed to:
 
 ### Security Enhancements for Production
 
-1. **Add rate limiting**:
-   ```typescript
-   // Consider using: @vercel/rate-limit or similar
-   import { Ratelimit } from '@upstash/ratelimit'
-   ```
+1. **Add the firewall rate limit rule** described under [Rate Limiting](#rate-limiting)
 
 2. **Add CORS protection**:
    ```typescript

@@ -12,6 +12,7 @@ import { CheckCircle2, AlertCircle, Loader2, Clock } from "lucide-react"
 import Link from "next/link"
 import { Header } from "@/components/Header"
 import { Footer } from "@/components/Footer"
+import { FEEDBACK_COOLDOWN_MS, cooldownLeft, detectBrowser, detectOS } from "@/lib/feedback"
 
 interface UserContext {
   browser: string
@@ -57,36 +58,10 @@ export default function FeedbackPage() {
 
   // Capture user context on component mount
   useEffect(() => {
-    const getBrowserInfo = () => {
-      const ua = navigator.userAgent
-      let browserName = 'Unknown'
-      
-      if (ua.includes('Firefox')) browserName = 'Firefox'
-      else if (ua.includes('Chrome')) browserName = 'Chrome'
-      else if (ua.includes('Safari')) browserName = 'Safari'
-      else if (ua.includes('Edge')) browserName = 'Edge'
-      else if (ua.includes('Opera')) browserName = 'Opera'
-      
-      return browserName
-    }
-
-    const getOSInfo = () => {
-      const ua = navigator.userAgent
-      let osName = 'Unknown'
-      
-      if (ua.includes('Win')) osName = 'Windows'
-      else if (ua.includes('Mac')) osName = 'macOS'
-      else if (ua.includes('Linux')) osName = 'Linux'
-      else if (ua.includes('Android')) osName = 'Android'
-      else if (ua.includes('iOS')) osName = 'iOS'
-      
-      return osName
-    }
-
     // eslint-disable-next-line react-hooks/set-state-in-effect -- browser details are only available after the page loads
     setUserContext({
-      browser: getBrowserInfo(),
-      os: getOSInfo(),
+      browser: detectBrowser(navigator.userAgent),
+      os: detectOS(navigator.userAgent),
       screenResolution: `${window.screen.width}x${window.screen.height}`,
       timestamp: new Date().toISOString(),
     })
@@ -94,9 +69,10 @@ export default function FeedbackPage() {
     // Check for existing cooldown
     const storedCooldown = localStorage.getItem('feedbackCooldown')
     if (storedCooldown) {
-      const cooldownTime = parseInt(storedCooldown)
-      if (Date.now() < cooldownTime) {
-        setCooldownUntil(cooldownTime)
+      const waitMs = cooldownLeft(storedCooldown)
+      if (waitMs > 0) {
+        setCooldownUntil(Date.now() + waitMs)
+        setCooldownMinutes(Math.ceil(waitMs / 1000 / 60))
         setStatus('cooldown')
       } else {
         localStorage.removeItem('feedbackCooldown')
@@ -208,30 +184,31 @@ export default function FeedbackPage() {
         }),
       })
 
-      const data = await response.json()
+      // The body may not be JSON, such as when the firewall blocks the request
+      const data = await response.json().catch(() => null)
 
-      if (!response.ok) {
-        if (response.status === 429) {
-          // Rate limit from server
-          setErrorMessage(data.error || 'Too many submissions. Please try again later.')
-          setStatus('error')
-          
-          // Set client-side cooldown if server provides one
-          if (data.resetIn) {
-            const cooldown = Date.now() + (data.resetIn * 60 * 1000)
-            setCooldownUntil(cooldown)
-            localStorage.setItem('feedbackCooldown', cooldown.toString())
-          }
-          return
+      if (!response.ok || !data) {
+        setErrorMessage(
+          data?.error ??
+            (response.status === 429
+              ? 'Too many attempts. Please wait a few minutes and try again.'
+              : "We couldn't send your feedback right now. Please try again later.")
+        )
+        setStatus('error')
+
+        // Only a previously accepted submission starts a wait
+        if (response.status === 429 && data?.resetIn) {
+          const cooldown = Date.now() + (data.resetIn * 60 * 1000)
+          setCooldownUntil(cooldown)
+          localStorage.setItem('feedbackCooldown', cooldown.toString())
         }
-        throw new Error(data.error || 'Failed to submit feedback')
+        return
       }
 
       setStatus('success')
       setIssueNumber(data.issueNumber)
       
-      // Set cooldown (3 minutes)
-      const cooldown = Date.now() + (3 * 60 * 1000)
+      const cooldown = Date.now() + FEEDBACK_COOLDOWN_MS
       setCooldownUntil(cooldown)
       localStorage.setItem('feedbackCooldown', cooldown.toString())
       
@@ -244,9 +221,9 @@ export default function FeedbackPage() {
         consent: false,
       })
       setFormErrors({})
-    } catch (error) {
+    } catch {
       setStatus('error')
-      setErrorMessage(error instanceof Error ? error.message : 'An unexpected error occurred')
+      setErrorMessage("We couldn't send your feedback. Please check your internet connection and try again.")
     }
   }
 
@@ -452,6 +429,7 @@ export default function FeedbackPage() {
                       <div>
                         <p className="font-medium text-red-900 dark:text-red-100">Submission Failed</p>
                         <p className="text-sm text-red-700 dark:text-red-300">{errorMessage}</p>
+                        <p className="text-sm text-red-700 dark:text-red-300">What you typed is still here.</p>
                       </div>
                     </div>
                   )}
