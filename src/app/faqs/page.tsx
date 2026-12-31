@@ -18,19 +18,19 @@ export default function FAQPage() {
       items: [
         {
           question: "How do I calculate my GPA?",
-          answer: "To calculate your GPA, multiply each course grade by its credit units, sum all the results, and divide by the total number of credit units. For example: (3.5 × 3) + (4.0 × 3) + (3.0 × 3) = 31.5 ÷ 9 = 3.5 GPA."
+          answer: "Multiply each course grade by its credit units, add the results, and divide by the total units. For example: (3.5 × 3) + (4.0 × 3) + (3.0 × 3) = 31.5, and 31.5 ÷ 9 = 3.50. Courses with an R grade are left out completely, including their units. A 0.0 still counts. (APC Student Handbook, pages 37-39)"
         },
         {
           question: "How do I calculate my cumulative GPA?",
-          answer: "Cumulative GPA is calculated using all courses taken throughout your academic career. Add up all quality points (grade × credit units) and divide by total credit units attempted."
+          answer: "Your cumulative GPA (CGPA) is computed the same way as your term GPA, but with all the courses you have taken at APC. It is not the average of your yearly GPAs, because terms with more units count more. (APC Student Handbook, page 38)"
         },
         {
           question: "What happens if I fail a course?",
-          answer: "Failing a course typically results in 0 quality points, which significantly impacts your GPA. You may need to retake the course to improve your academic standing and meet graduation requirements."
+          answer: "A 0.0 counts in your GPA and disqualifies you from graduation honors (page 48). An R means you need to repeat the course. It does not count in your GPA, but the number of R grades is limited for honors. If your CGPA is below 1.25 at the end of the academic year, you will be placed on academic probation (page 39). Ask the registrar about your own situation."
         },
         {
           question: "Will my NATSER courses (NATSER1 and NATSER2) be included in my GPA calculation?",
-          answer: "NATSER courses are not included in GPA calculations, as they are considered non-academic courses. However, it's best to consult your adviser or check the APC student handbook for more details."
+          answer: "No. NATSER1 and NATSER2 are not included in your term GPA or CGPA. (APC Student Handbook, page 39)"
         }
       ]
     },
@@ -39,16 +39,16 @@ export default function FAQPage() {
       // icon: "🏆",
       items: [
         {
-          question: "What is the difference between Latin Honors and Academic Honors?",
-          answer: "Latin Honors (Cum Laude, Magna Cum Laude, Summa Cum Laude) are awarded based on overall GPA at graduation. Academic Honors are semester-based distinctions given to students with excellent performance in a specific term."
+          question: "What is the difference between graduation honors and the Honors List?",
+          answer: "Graduation honors, such as Cum Laude, are based on your CGPA for your entire stay at APC (page 48). The Honors List is released at the end of every academic year and is based on your grades for that year only (pages 44-45)."
         },
         {
-          question: "What GPA do I need for Dean's List?",
-          answer: "Typically, you need a GPA of 3.5 or higher with no failing grades to qualify for the Dean's List. However, specific requirements may vary by institution and program."
+          question: "How do I get on the Honors List?",
+          answer: "The 2024 APC Student Handbook has a yearly Honors List instead of a Dean's List. For each academic year, you need a GPA of 3.0 or higher, at least 36 units, and no more than two R grades. (APC Student Handbook, pages 44-45)"
         },
         {
           question: "Can I graduate with honors if I transfer credits?",
-          answer: "Transfer credits are typically not included in GPA calculations for honors. Only courses taken at your current institution are usually considered for Latin honors eligibility."
+          answer: "Yes, as long as you completed at least 70% of the courses in your curriculum at APC and meet the other requirements (page 48). The handbook does not say how credited courses affect your CGPA, so ask the registrar."
         },
         {
           question: "What are the criteria for College Latin Honors and Academic Distinction at graduation?",
@@ -97,7 +97,7 @@ export default function FAQPage() {
               </p>
               <div className="space-y-2 mt-2 leading-relaxed">
                 <p>• <strong>In Lite Mode:</strong> Since individual course tables aren&apos;t present, you manually toggle the checklist (residency, no-fails, repeats limit) to verify eligibility.</p>
-                <p>• <strong>In Full Mode:</strong> The tool automatically scans your semester tables to detect failing grades (0.0) and counts your repeated (R) courses, while allowing you to manually toggle the residency checkbox.</p>
+                <p>• <strong>In Full Mode:</strong> The tool automatically scans your term tables to detect failing grades (0.0) and counts your repeated (R) courses, while allowing you to manually toggle the residency checkbox.</p>
               </div>
             </div>
           )
@@ -107,7 +107,7 @@ export default function FAQPage() {
           answer: (
             <div className="space-y-3 text-sm">
               <p>
-                You can upload a exported JSON file containing your academic history. The import system processes the grades as follows:
+                You can upload an exported JSON file containing your academic history. The import system processes the grades as follows:
               </p>
               <div className="space-y-2 mt-2 leading-relaxed">
                 <p>• <strong>Deduplication:</strong> In case of duplicates (such as midterm drafts versus final grades), the system compares the <code>period_id</code> fields and automatically retains the final signed grade (<code>period_id: 6</code>) over the midterm draft (<code>period_id: 5</code>).</p>
@@ -120,7 +120,7 @@ export default function FAQPage() {
           question: "Why does Year 4 have a customized internship eligibility status?",
           answer: (
             <p className="text-sm leading-relaxed">
-              During Year 4, students typically undergo internships and thesis work, resulting in fewer credit units than standard academic semesters. To prevent unfair disqualification at the year-level, if Year 4 has fewer than 36 units, the checklist marks it with a specialized status: <strong>&ldquo;You&apos;re on internship mode, see you on Grad!&rdquo;</strong>, and you remain fully eligible for graduation honors.
+              During Year 4, students typically undergo internships and thesis work, resulting in fewer credit units than in other years. To prevent unfair disqualification at the year-level, if Year 4 has fewer than 36 units, the checklist marks it with a specialized status: <strong>&ldquo;You&apos;re on internship mode, see you on Grad!&rdquo;</strong>, and you remain fully eligible for graduation honors.
             </p>
           )
         }

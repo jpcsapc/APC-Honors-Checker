@@ -1,22 +1,25 @@
 # APC Honors Checker
 
-A Next.js application for calculating academic standing and determining honors eligibility for Asia Pacific College students.
+A Next.js application that helps Asia Pacific College students compute their grades and check if they qualify for honors. Everything is calculated in the browser, and grades stay on the student's device.
 
 ## Features
 
-- **Honors Calculator**: Calculate academic standing for Years 1-4 (12 terms total)
-- **Latin Honors Calculator**: Calculate Latin honors (Cum Laude, Magna Cum Laude, Summa Cum Laude)
-- **FAQs**: Comprehensive documentation about GPA calculations and honors requirements
-- **Feedback System**: Submit bug reports, feature requests, or general comments directly to GitHub Issues
-- **Dark Mode**: Full theme support with light/dark mode toggle
-- **Responsive Design**: Works seamlessly on desktop and mobile devices
+- **College Grades Calculator** (`/honors`): term, yearly and cumulative GPA, the yearly Honors List, and graduation honors
+- **SHS Grades Calculator** (`/honors-shs`): general average and Academic Excellence Awards
+- **Honor Goal Calculator** (`/honors-goal`): the grades needed in the remaining years to reach a goal
+- **Grade Converter** (`/grade-converter`): APC grades, percentages and other schools' grades
+- **JSON Import**: loads grades saved from the RAMS grades viewer (the FAQ page explains how)
+- **Lite Mode**: a quick estimate from term averages instead of every subject
+- **FAQs** (`/faqs`): grading and honors rules, with handbook pages
+- **Feedback** (`/feedback`): turns reports and suggestions into GitHub Issues
+- Light and dark mode, on desktop and mobile
 
 ## Getting Started
 
 ### Prerequisites
 
-- Node.js 18+ installed
-- npm, yarn, pnpm, or bun package manager
+- Node.js 22.12 or newer
+- npm
 
 ### Installation
 
@@ -29,13 +32,11 @@ cd APC-Honors-Checker
 2. Install dependencies:
 ```bash
 npm install
-# or
-yarn install
 ```
 
-3. Set up environment variables (required for the feedback system):
+3. Set up environment variables. Only the feedback form needs these, so you can skip this step for the calculators:
 ```bash
-cp .env.local.example .env.local
+cp .env.example .env.local
 ```
 
 Edit `.env.local` and add your configuration:
@@ -46,7 +47,7 @@ GITHUB_OWNER=jpcsapc
 GITHUB_REPO=APC-Honors-Checker
 ```
 
-See [FEEDBACK_SYSTEM.md](./FEEDBACK_SYSTEM.md) for detailed setup instructions.
+See [FEEDBACK_DOCUMENTATION.md](./FEEDBACK_DOCUMENTATION.md) for how to create the token.
 
 ### Development
 
@@ -54,15 +55,19 @@ Run the development server:
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the application.
+
+### Checks
+
+```bash
+npm run lint
+npx tsc --noEmit
+npm test
+```
+
+GitHub runs these and a build on every pull request.
 
 ### Building for Production
 
@@ -75,62 +80,65 @@ npm start
 
 ```
 src/
-├── app/
+├── app/                      # Pages, one folder per route
 │   ├── api/
-│   │   └── feedback/         # GitHub Issues API integration
-│   ├── honors/               # Honors calculator (Years 1-4)
-│   ├── latin-honors/         # Latin honors calculator
-│   ├── faqs/                 # FAQ page
-│   ├── feedback/             # Feedback submission form
-│   ├── layout.tsx            # Root layout with theme provider
-│   ├── page.tsx              # Landing page
-│   └── globals.css           # Global styles
-├── components/
-│   ├── TermTable.tsx         # Reusable term table component
-│   ├── theme-provider.tsx    # Theme context provider
-│   ├── theme-toggle.tsx      # Dark mode toggle button
-│   └── ui/                   # shadcn/ui components
-└── lib/
-    ├── collegeSubjects.json  # College subject definitions
-    ├── shsSubjects.json      # Senior high school subjects
-    └── utils.ts              # Utility functions
+│   │   ├── changelog/        # Serves the "What's new" entries
+│   │   └── feedback/         # Creates GitHub Issues from feedback
+│   ├── honors/               # College calculator
+│   ├── honors-shs/           # Senior high school calculator
+│   ├── honors-goal/          # Goal calculator
+│   ├── grade-converter/
+│   ├── faqs/
+│   ├── feedback/
+│   ├── fonts/                # Self-hosted fonts
+│   ├── layout.tsx
+│   ├── page.tsx              # Home page
+│   └── globals.css
+├── components/               # Shared components, with shadcn/ui in ui/
+└── lib/                      # Calculations and rules, with tests beside them
+    ├── grades.ts             # Handbook rules for college grades
+    ├── college-honors.ts     # Honors List and graduation honors
+    ├── shs-honors.ts         # SHS averages and awards
+    ├── goal.ts               # Goal calculator
+    ├── grade-converter.ts    # Conversion table
+    ├── import-grades.ts      # RAMS JSON import
+    ├── feedback.ts           # Feedback validation and waiting time
+    ├── changelog.ts          # "What's new" popup logic
+    └── update-logs.json      # "What's new" entries
 ```
 
 ## Documentation
 
-- [Feedback System Setup](./FEEDBACK_SYSTEM.md) - Complete guide for setting up GitHub integration
-- [Component Documentation](#components) - Details about key components
+- [Feedback System](./FEEDBACK_DOCUMENTATION.md): setup, API and troubleshooting
+- The grading rules follow the 2024 APC Student Handbook. Page numbers are noted in `src/lib`
 
 ## Technologies Used
 
-- **Framework**: [Next.js 15](https://nextjs.org/) with App Router
+- **Framework**: [Next.js 16](https://nextjs.org/) with App Router
 - **Language**: TypeScript
 - **Styling**: Tailwind CSS
 - **UI Components**: [shadcn/ui](https://ui.shadcn.com/)
 - **Theme**: [next-themes](https://github.com/pacocoursey/next-themes)
 - **Icons**: [Lucide React](https://lucide.dev/)
+- **Tests**: [Vitest](https://vitest.dev/)
 
 ## Key Features Explained
 
-### Honors Calculator
-- Multi-year tracking (Years 1-4, 3 terms each)
-- Automatic GPA calculation per term and per year
-- Honors eligibility determination (≥36 units, ≤2 R grades, GPA 3.0-4.0)
-- NAT/SER course exclusion from GPA calculations
-- LocalStorage persistence for data retention
+### College Grades Calculator
+- GPA is honor points divided by units, computed to four decimals and rounded to two
+- R and NATSER subjects are not part of the GPA. R grades still count toward the limits below
+- Yearly Honors List: GPA of 3.0 or higher, at least 36 units, and at most 2 R grades
+- Graduation honors: CGPA of 3.0 or higher, no 0.0, at most 6 R grades, and 70% of courses taken at APC
+- Accepted grades are 4.0, 3.5, 3.0, 2.5, 2.0, 1.5, 1.0, 0.0, R and NG. Arrow keys move between cells
 
-### Grade Input System
-- Validates grades: 0-4.0 numeric, R (fail), NG (no grade)
-- Special handling for 0.0 grade
-- Rejects invalid decimal formats (e.g., 1.0, 2.0 except 0.0)
-- Debounced input for performance optimization
-- Arrow key navigation between cells
+### SHS Grades Calculator
+- Awards need a general average of 88 or higher, with no subject below 85
+- Strict Grades Mode averages all subjects directly and counts PE as one subject
 
 ### Feedback System
 - Structured feedback collection (Bug/Feature/General)
 - Automatic GitHub issue creation
 - Auto-captured user context (browser, OS, screen resolution)
-- Optional contact information with consent checkbox
 - Real-time form validation
 - Success confirmation with issue number
 - Users wait 3 minutes after an accepted submission. Rejected or failed ones don't start the wait
