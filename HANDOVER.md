@@ -10,10 +10,10 @@ Start here if you are taking over this project. For running the code on your com
 
 | Site | Branch | Vercel project |
 |---|---|---|
-| [Live site](https://apc-honors-calculator.vercel.app) | `main` | `apc-honors-calculator` |
+| [Live site](https://apc-grades-calculator.vercel.app) | `main` | `apc-honors-calculator` |
 | Test site | `test/deployment-test` | `apc-honors-calculator-test` |
 
-Vercel updates each site by itself when its branch changes.
+Vercel updates each site by itself when its branch changes. The live site's old address, `apc-honors-calculator.vercel.app`, redirects to the new one. Keep that redirect in Vercel, because students may have saved the old link.
 
 ## Post an update in the popup
 
@@ -57,7 +57,9 @@ If something breaks on the live site, open the project in Vercel, go to **Deploy
 
 ## Change a grading rule
 
-Check the current APC Student Handbook first. The rules follow the 2024 edition, and the code notes the page numbers.
+The rules follow the [2024 APC Student Handbook](https://apc.edu.ph/wp-content/uploads/2024/09/Student-Handbook-2024_v2.pdf), and the code notes the page numbers. Check the [handbook page](https://www.apc.edu.ph/student-handbook/) once a year. If there is a newer edition, compare its grading and honors sections with the files below.
+
+The FAQ page lists how the site handles details that the handbook leaves open, such as NG grades.
 
 | Rule | File |
 |---|---|
