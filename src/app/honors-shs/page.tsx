@@ -9,11 +9,14 @@ import { Footer } from "@/components/Footer";
 import { motion, AnimatePresence } from "framer-motion";
 import { Input } from '@/components/ui/input';
 import { cn } from "@/lib/utils";
+import { parseShsGrade } from "@/lib/grades";
 
 interface SHSRowData {
   subjectCode: string;
   grade: string;
 }
+
+const isCounted = (row: SHSRowData) => row.subjectCode.trim() !== '' && parseShsGrade(row.grade) !== null;
 
 // ── Custom SHS Term Table Component for Full Mode ──
 interface SHSTermTableProps {
@@ -60,7 +63,7 @@ const SHSTermTable = React.memo(({ term, initialRows, onChange, onEdge }: SHSTer
   }, [rows, term, onChange]);
 
   const totals = React.useMemo(() => {
-    const validRows = rows.filter(row => row.subjectCode.trim() !== '' && row.grade.trim() !== '');
+    const validRows = rows.filter(isCounted);
     const totalSubjects = validRows.length;
     const totalGradePoints = validRows.reduce((sum, row) => sum + parseFloat(row.grade), 0);
     const average = totalSubjects > 0 ? (totalGradePoints / totalSubjects).toFixed(2) : '0.00';
@@ -777,7 +780,7 @@ export default function SHSHonorsCalcu() {
       termKeys.forEach(term => {
         const rows = fullData[term] || [];
         rows.forEach(row => {
-          if (row.subjectCode.trim() !== '' && row.grade.trim() !== '') {
+          if (isCounted(row)) {
             validRows.push(row);
           }
         });
@@ -843,7 +846,7 @@ export default function SHSHonorsCalcu() {
       Object.entries(fullData).forEach(([termKey, rows]) => {
         if (rows && Array.isArray(rows)) {
           rows.forEach(row => {
-            if (row.subjectCode.trim() !== '' && row.grade.trim() !== '') {
+            if (isCounted(row)) {
               totalGradePointsAll += parseFloat(row.grade);
               totalSubjectsAll += 1;
             }
@@ -870,7 +873,7 @@ export default function SHSHonorsCalcu() {
     Object.entries(fullData).forEach(([termKey, rows]) => {
       if (rows && Array.isArray(rows)) {
         rows.forEach(row => {
-          if (row.subjectCode.trim() !== '' && row.grade.trim() !== '') {
+          if (isCounted(row)) {
             if (parseFloat(row.grade) < 85.00) {
               hasAnyLowerThan85 = true;
             }

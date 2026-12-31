@@ -85,7 +85,7 @@ export default function FAQPage() {
                 <p>⚠️ <strong>Failing Grades:</strong> Any historical failing grade (0.0) in any course permanently disqualifies you from honors eligibility.</p>
                 <p>🔄 <strong>Repeats:</strong> You must have no more than six (6) repeats ("R" grades) throughout your entire stay at APC.</p>
                 <p>📍 <strong>Residency:</strong> At least 70% of the courses in your curriculum must be completed at Asia Pacific College.</p>
-                <p>✂️ <strong>No Rounding:</strong> The CGPA is strictly truncated to evaluate boundaries (e.g., a CGPA of 3.799 remains 3.79 and will qualify for Magna Cum Laude, not Summa Cum Laude).</p>
+                <p>✂️ <strong>Rounding:</strong> The CGPA is computed to four decimal places, then rounded to two (e.g., 3.7950 becomes 3.80, while 3.7949 becomes 3.79). Confirm with the registrar if you are right at a cutoff.</p>
               </div>
             </div>
           )
