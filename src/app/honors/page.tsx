@@ -8,74 +8,23 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { ImportSummary } from "@/components/ImportSummary";
-import { importCollegeGrades, type ImportSummary as ImportSummaryData } from "@/lib/import-grades";
+import { importCollegeGrades, type CollegeRow, type ImportSummary as ImportSummaryData } from "@/lib/import-grades";
+import { parseTermAverage } from "@/lib/grades";
 import {
-  LATIN_HONOR_CUTOFFS,
-  MAX_TOTAL_REPEATS,
-  MAX_YEARLY_REPEATS,
-  MIN_HONORS_GPA,
-  MIN_YEARLY_UNITS,
-  combineTermAverages,
-  isFailingGrade,
-  latinHonorFor,
-  officialGpa,
-  parseTermAverage,
-  preciseGpa,
-  summarizeGrades,
-} from "@/lib/grades";
+  computeLatinHonors,
+  computeLiteLatinHonors,
+  computeLiteStats,
+  computeYearStats,
+  countRepeats,
+  hasAnyFailingGrade,
+  isNearLatinCutoff,
+  type LiteYearData,
+} from "@/lib/college-honors";
 
 // Memoized TermTable to prevent unnecessary re-renders
 const MemoizedTermTable = React.memo(TermTable);
 
-interface RowData {
-  subjectCode: string;
-  unit: number;
-  grade: string;
-  honorPoints: number;
-}
-
-interface YearStats {
-  gpa: number;
-  rGrades: number;
-  eligible: string;
-}
-
-// Lite Mode: per-year general averages (3 terms each)
-interface LiteYearData {
-  term1: string;
-  term2: string;
-  term3: string;
-  units1: string;
-  units2: string;
-  units3: string;
-}
-
-const liteTerms = (data: LiteYearData) =>
-  ([1, 2, 3] as const).map(n => ({ average: data[`term${n}`] ?? "", units: data[`units${n}`] ?? "" }));
-
-function calcLiteStats(data: LiteYearData, showUnits: boolean, yearKey: string): { gpa: number; eligible: string; hasData: boolean } {
-  const terms = liteTerms(data);
-  const totalUnits = terms.reduce((sum, term) => sum + (parseFloat(term.units) || 0), 0);
-  const { points, weight } = combineTermAverages(terms, showUnits);
-  if (weight === 0) return { gpa: 0, eligible: '-', hasData: false };
-
-  const gpa = officialGpa(points, weight);
-
-  let eligible: string;
-  if (gpa >= MIN_HONORS_GPA) {
-    if (!showUnits || totalUnits >= MIN_YEARLY_UNITS) {
-      eligible = "Yes";
-    } else {
-      eligible = yearKey === "Year 4"
-        ? "You're on internship mode, see you on Grad!"
-        : `No, not enough units (need ${MIN_YEARLY_UNITS})`;
-    }
-  } else {
-    eligible = "No";
-  }
-
-  return { gpa, eligible, hasData: true };
-}
+type RowData = CollegeRow;
 
 // ── Lite Mode row: Grade input (wider) + Units input (narrow) side by side ──
 function LiteTermRow({
@@ -368,103 +317,30 @@ export default function HonorsCalcu() {
     }
   };
 
-  const yearStats = React.useMemo(() => {
-    const groupedByYear: Record<string, RowData[][]> = {};
-    Object.entries(termsData).forEach(([term, rows]) => {
-      if (!Array.isArray(rows)) return;
-      const year = term.split(' ').slice(0, 2).join(' ');
-      if (!groupedByYear[year]) groupedByYear[year] = [];
-      groupedByYear[year].push(rows);
-    });
-
-    const nextYearStats: Record<string, YearStats> = {};
-    Object.entries(groupedByYear).forEach(([year, termRows]) => {
-      const summary = summarizeGrades(termRows.flat());
-
-      if (summary.loadUnits === 0) { nextYearStats[year] = { gpa: 0, rGrades: 0, eligible: '-' }; return; }
-
-      const gpa = officialGpa(summary.honorPoints, summary.gpaUnits);
-
-      let eligible: string;
-      if (summary.loadUnits < MIN_YEARLY_UNITS) {
-        eligible = year === "Year 4"
-          ? "You're on internship mode, see you on Grad!"
-          : `No, not enough units (need ${MIN_YEARLY_UNITS})`;
-      }
-      else if (summary.repeats > MAX_YEARLY_REPEATS) eligible = `No, more than ${MAX_YEARLY_REPEATS} R grades`;
-      else if (gpa >= MIN_HONORS_GPA) eligible = "Yes";
-      else eligible = "No";
-
-      nextYearStats[year] = { gpa, rGrades: summary.repeats, eligible };
-    });
-
-    return nextYearStats;
-  }, [termsData]);
+  const yearStats = React.useMemo(() => computeYearStats(termsData), [termsData]);
 
   // Memoized total R grades (repeats) across all terms/years in Full Mode
-  const totalRGrades = React.useMemo(() => {
-    let sum = 0;
-    Object.values(yearStats).forEach(s => {
-      sum += s.rGrades;
-    });
-    return sum;
-  }, [yearStats]);
+  const totalRGrades = React.useMemo(() => countRepeats(yearStats), [yearStats]);
 
   // Check for any failing grade (0, 0.0 or 0.00) in Full Mode
-  const hasFailingGrade = React.useMemo(() => {
-    return Object.values(termsData).some(term =>
-      Array.isArray(term) && term.some(row => isFailingGrade(row?.grade))
-    );
-  }, [termsData]);
+  const hasFailingGrade = React.useMemo(() => hasAnyFailingGrade(termsData), [termsData]);
 
   // The CGPA covers all subjects, weighted by units. It is not an average of the yearly GPAs.
-  const latinHonorsSummary = React.useMemo(() => {
-    const { honorPoints: points, gpaUnits } = summarizeGrades(
-      Object.values(termsData).filter(Array.isArray).flat()
-    );
-    if (gpaUnits === 0) return { overallGPA: "0.00", preciseGPA: null, latinHonor: "-" };
+  const latinHonorsSummary = React.useMemo(() => computeLatinHonors(termsData, residencyChecked), [termsData, residencyChecked]);
 
-    const gpa = officialGpa(points, gpaUnits);
+  const liteStats = React.useMemo(() => computeLiteStats(liteData, showUnits), [liteData, showUnits]);
 
-    let latinHonor: string;
-    if (!residencyChecked) latinHonor = "No, did not complete 70% of courses at APC";
-    else if (hasFailingGrade) latinHonor = "No, has failing grade (0.0)";
-    else if (totalRGrades > MAX_TOTAL_REPEATS) latinHonor = `No, more than ${MAX_TOTAL_REPEATS} R grades`;
-    else latinHonor = latinHonorFor(gpa) ?? "No, CGPA below 3.0";
-
-    return { overallGPA: gpa.toFixed(2), preciseGPA: preciseGpa(points, gpaUnits).toFixed(4), latinHonor };
-  }, [termsData, residencyChecked, hasFailingGrade, totalRGrades]);
-
-  const liteStats = React.useMemo(() => {
-    const stats: Record<string, ReturnType<typeof calcLiteStats>> = {};
-    Object.entries(liteData).forEach(([year, data]) => {
-      stats[year] = calcLiteStats(data, showUnits, year);
-    });
-    return stats;
-  }, [liteData, showUnits]);
-
-  const liteLatinHonorsSummary = React.useMemo(() => {
-    const { points, weight, weighted } = combineTermAverages(Object.values(liteData).flatMap(liteTerms), showUnits);
-    if (weight === 0) return { overallGPA: "0.00", preciseGPA: null, latinHonor: "-", gpa: 0, weighted };
-
-    const gpa = officialGpa(points, weight);
-
-    let latinHonor: string;
-    if (!residencyChecked) latinHonor = "No, did not complete 70% of courses at APC";
-    else if (!noFailsChecked) latinHonor = "No, has failing grade (0.0)";
-    else if (!noExcessRepeatsChecked) latinHonor = `No, more than ${MAX_TOTAL_REPEATS} R grades`;
-    else latinHonor = latinHonorFor(gpa) ?? "No, CGPA below 3.0";
-
-    return { overallGPA: gpa.toFixed(2), preciseGPA: preciseGpa(points, weight).toFixed(4), latinHonor, gpa, weighted };
-  }, [liteData, showUnits, residencyChecked, noFailsChecked, noExcessRepeatsChecked]);
+  const liteLatinHonorsSummary = React.useMemo(() => computeLiteLatinHonors(liteData, showUnits, {
+    residency: residencyChecked,
+    noFails: noFailsChecked,
+    noExcessRepeats: noExcessRepeatsChecked,
+  }), [liteData, showUnits, residencyChecked, noFailsChecked, noExcessRepeatsChecked]);
 
   // Lite Mode averages term grades instead of individual subject grades, so a result
   // sitting right on a Latin Honors cutoff may flip once precise subject-level data is used.
-  const liteThresholdWarning = React.useMemo(() => {
-    if (liteLatinHonorsSummary.latinHonor === "-") return false;
-    const margin = 0.02;
-    return LATIN_HONOR_CUTOFFS.some(({ min }) => Math.abs(liteLatinHonorsSummary.gpa - min) <= margin + 1e-9);
-  }, [liteLatinHonorsSummary]);
+  const liteThresholdWarning = React.useMemo(() => (
+    liteLatinHonorsSummary.latinHonor !== "-" && isNearLatinCutoff(liteLatinHonorsSummary.gpa)
+  ), [liteLatinHonorsSummary]);
 
   // ── JSON Import ──
   const fileInputRef = React.useRef<HTMLInputElement>(null);
@@ -848,7 +724,7 @@ export default function HonorsCalcu() {
                       animate={{ opacity: 1, x: 0 }}
                       exit={{ opacity: 0, x: 20 }}
                       transition={{ duration: 0.3 }}
-                      className="grid md:grid-cols-3 gap-4 justify-center"
+                      className="grid lg:grid-cols-3 gap-4 justify-center"
                     >
                       {yearTerms.map(term => (
                         <MemoizedTermTable
