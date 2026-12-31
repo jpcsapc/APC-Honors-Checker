@@ -116,7 +116,7 @@ export function importCollegeGrades(json: unknown): { terms: Record<string, Coll
   }
 
   const notes = uncounted === 0 ? [] : [
-    `${uncounted} ${plural(uncounted, "subject is", "subjects are")} shown but not counted, because of a missing grade, missing units, or a grade that isn't on the APC scale.`,
+    `${uncounted} ${plural(uncounted, "subject is", "subjects are")} shown but not counted, because of a missing or NG grade, missing units, or a grade that isn't on the APC scale.`,
   ];
   return { terms, summary: { imported: kept.size, schoolYears: schoolYears.length, skipped: skipped.toList(), notes } };
 }

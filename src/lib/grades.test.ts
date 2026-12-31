@@ -111,6 +111,15 @@ describe("grade input", () => {
     expect(["3", "3.0", "3.00"].map(gradePoints)).toEqual([3, 3, 3]);
   });
 
+  it("leaves NG out of the GPA but keeps its units in the yearly load", () => {
+    const rows = [
+      { subjectCode: "A", unit: 3, grade: "3.5" },
+      { subjectCode: "B", unit: 3, grade: "NG" },
+    ];
+    expect(summarizeGrades(rows)).toEqual({ honorPoints: 10.5, gpaUnits: 3, loadUnits: 6, repeats: 0 });
+    expect(gradePoints("ng")).toBeNull();
+  });
+
   it("detects every way of writing a failing grade", () => {
     expect(["0", "0.0", "0.00", " 0 "].every(isFailingGrade)).toBe(true);
     expect(["", "R", "NG", ".", "1.0"].some(isFailingGrade)).toBe(false);
