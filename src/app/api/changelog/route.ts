@@ -1,28 +1,13 @@
 import { NextResponse } from "next/server";
-import { readUpdateLogs } from "@/lib/update-logs-store";
+import type { ChangelogEntry } from "@/lib/changelog";
+import updateLogs from "@/lib/update-logs.json";
 
-export const runtime = "nodejs";
+// The "What's new" popup shows exactly what is in src/lib/update-logs.json
+const entries: ChangelogEntry[] = updateLogs;
 
 export async function GET() {
-  try {
-    const entries = await readUpdateLogs();
-    const visibleEntries = entries.filter((entry) => entry.is_visible);
-
-    return NextResponse.json(
-      {
-        entries: visibleEntries,
-      },
-      {
-        headers: {
-          "Cache-Control": "no-store",
-        },
-      }
-    );
-  } catch (error) {
-    console.error("Failed to fetch changelog entries:", error);
-    return NextResponse.json(
-      { error: "Failed to load update logs" },
-      { status: 500 }
-    );
-  }
+  return NextResponse.json(
+    { entries: entries.filter((entry) => entry.is_visible) },
+    { headers: { "Cache-Control": "no-store" } }
+  );
 }

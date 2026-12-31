@@ -33,16 +33,13 @@ npm install
 yarn install
 ```
 
-3. Set up environment variables (required for feedback system and admin dashboard):
+3. Set up environment variables (required for the feedback system):
 ```bash
 cp .env.local.example .env.local
 ```
 
 Edit `.env.local` and add your configuration:
 ```env
-# Admin Dashboard Token
-CHANGELOG_ADMIN_TOKEN=your_secure_admin_token_here
-
 # GitHub API (for feedback system)
 GITHUB_TOKEN=your_github_token_here
 GITHUB_OWNER=jpcsapc
@@ -137,28 +134,15 @@ src/
 - Real-time form validation
 - Success confirmation with issue number
 
-### Update Log Management
-- Update logs are stored in `src/lib/update-logs.json`
-- Each log entry uses this schema:
-    - `id: number`
+### "What's New" Popup
+- Announcements are stored in `src/lib/update-logs.json`, and the popup shows exactly what is in that file
+- To announce something, add an entry at the end of the file and deploy:
+    - `id: number` (one higher than the last entry)
     - `title: string`
     - `description: string`
-    - `created_at: string`
-    - `is_visible: boolean`
-- Build script appends new PR release-note entries into this store (no full overwrite)
-- Public toast data source: `GET /api/changelog` (visible entries only)
-- `CHANGELOG_ADMIN_TOKEN` must be set in environment (used server-side for admin session validation)
-- Admin management endpoint: `/api/changelog/admin`
-    - Accepts authenticated cookie session (browser admin page)
-    - Also supports `x-admin-token` for script/API usage
-    - `GET` returns all entries
-    - `PATCH` body `{ "id": number, "is_visible": boolean }`
-    - `DELETE` body `{ "id": number }`
-- Minimal browser admin page: `/admin/changelog`
-    - Login with hardcoded credentials:
-        - Username: `admin`
-        - Password: `apc-admin-2026`
-    - Toggle visibility or delete logs directly from the UI
+    - `created_at: string` (for example, `2026-06-03T00:00:00Z`)
+    - `is_visible: boolean` (set to `false` to hide an entry)
+- New visitors see the 3 latest visible entries. Returning visitors only see entries they haven't dismissed
 
 ## Learn More
 
