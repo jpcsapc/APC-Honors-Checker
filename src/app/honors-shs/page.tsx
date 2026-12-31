@@ -8,6 +8,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Input } from '@/components/ui/input';
 import { cn } from "@/lib/utils";
 import { parseShsGrade } from "@/lib/grades";
+import { ImportSummary } from "@/components/ImportSummary";
+import { importShsGrades, type ImportSummary as ImportSummaryData } from "@/lib/import-grades";
 
 interface SHSRowData {
   subjectCode: string;
@@ -306,6 +308,9 @@ export default function SHSHonorsCalcu() {
   // ── JSON Import ──
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const [importError, setImportError] = React.useState<string | null>(null);
+  const [importSummary, setImportSummary] = React.useState<ImportSummaryData | null>(null);
+  // Changes with every import so all tables start over and no old rows remain
+  const [importCount, setImportCount] = React.useState(0);
 
   const handleJsonImport = React.useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -314,137 +319,21 @@ export default function SHSHonorsCalcu() {
     const reader = new FileReader();
     reader.onload = (evt) => {
       try {
-        const json = JSON.parse(evt.target?.result as string);
-        const grades: Array<{
-          subject_id: string;
-          subject_code: string;
-          units: string;
-          grade: string;
-          period_id: number;
-          subject?: { id: string; name: string };
-          term: { school_year: string; term: string };
-        }> = json.grades || [];
-
-        if (grades.length === 0) {
-          setImportError("No grades found in the JSON. Make sure you copied the full response from the RAMS gradesviewer network request.");
+        const result = importShsGrades(JSON.parse(evt.target?.result as string));
+        if ("error" in result) {
+          setImportError(result.error);
           return;
         }
 
-        setImportError(null);
-
-        // Find min school_year to identify Grade 11 vs 12
-        const uniqueYears = [...new Set(grades.map(g => parseInt(g.term.school_year)))].filter(y => !isNaN(y)).sort();
-
-        if (uniqueYears.length === 0) {
-          setImportError("No valid school years found in the JSON.");
-          return;
-        }
-        const minYear = uniqueYears[0];
-
-        interface GroupedGrade {
-          termKey: string;
-          subjectCode: string;
-          subjectName: string;
-          period5Grade: number | null;
-          period6Grade: number | null;
-        }
-
-        const groups: Record<string, GroupedGrade> = {};
-
-        for (const entry of grades) {
-          const yearVal = parseInt(entry.term.school_year);
-          if (isNaN(yearVal)) continue;
-
-          let gradeYear = "";
-          if (yearVal === minYear) {
-            gradeYear = "Grade 11";
-          } else if (yearVal >= minYear + 1) {
-            gradeYear = "Grade 12";
-          } else {
-            continue;
-          }
-
-          const termKey = `${gradeYear} Term ${entry.term.term}`;
-          const subjectId = entry.subject_id || entry.subject_code || entry.subject?.id || entry.subject?.name || "";
-          if (!subjectId) continue;
-
-          const key = `${termKey}_${subjectId}`;
-          if (!groups[key]) {
-            groups[key] = {
-              termKey,
-              subjectCode: entry.subject_code || "",
-              subjectName: entry.subject?.name || "",
-              period5Grade: null,
-              period6Grade: null,
-            };
-          }
-
-          const gradeVal = parseFloat(entry.grade);
-          if (!isNaN(gradeVal)) {
-            if (entry.period_id === 5) {
-              groups[key].period5Grade = gradeVal;
-            } else if (entry.period_id === 6) {
-              groups[key].period6Grade = gradeVal;
-            } else {
-              groups[key].period6Grade = gradeVal;
-            }
-          }
-        }
-
-        const newFullData: Record<string, SHSRowData[]> = {
-          "Grade 11 Term 1": [],
-          "Grade 11 Term 2": [],
-          "Grade 11 Term 3": [],
-          "Grade 12 Term 1": [],
-          "Grade 12 Term 2": [],
-          "Grade 12 Term 3": [],
-        };
-
-        const newPeGrades = { pe1: "", pe2: "", pe3: "", pe4: "" };
-
-        for (const group of Object.values(groups)) {
-          let finalGradeVal: number;
-          if (group.period5Grade !== null && group.period6Grade !== null) {
-            finalGradeVal = (group.period5Grade + group.period6Grade) / 2;
-          } else if (group.period6Grade !== null) {
-            finalGradeVal = group.period6Grade;
-          } else if (group.period5Grade !== null) {
-            finalGradeVal = group.period5Grade;
-          } else {
-            continue;
-          }
-
-          const gradeStr = finalGradeVal % 1 === 0 ? finalGradeVal.toString() : finalGradeVal.toFixed(1);
-          const subCode = group.subjectCode.toUpperCase();
-          const subName = group.subjectName.toUpperCase();
-
-          if (subCode === "SHPEH01" || subName.includes("PHYSICAL EDUCATION AND HEALTH 1")) {
-            newPeGrades.pe1 = gradeStr;
-          } else if (subCode === "SHPEH02" || subName.includes("PHYSICAL EDUCATION AND HEALTH 2")) {
-            newPeGrades.pe2 = gradeStr;
-          } else if (subCode === "SHPEH03" || subName.includes("PHYSICAL EDUCATION AND HEALTH 3")) {
-            newPeGrades.pe3 = gradeStr;
-          } else if (subCode === "SHPEH04" || subName.includes("PHYSICAL EDUCATION AND HEALTH 4")) {
-            newPeGrades.pe4 = gradeStr;
-          } else {
-            if (newFullData[group.termKey]) {
-              newFullData[group.termKey].push({
-                subjectCode: group.subjectCode,
-                grade: gradeStr,
-              });
-            }
-          }
-        }
-
-        Object.keys(newFullData).forEach(termKey => {
-          const rows = newFullData[termKey];
-          while (rows.length < 4) {
-            rows.push({ subjectCode: "", grade: "" });
-          }
+        Object.values(result.terms).forEach(rows => {
+          while (rows.length < 4) rows.push({ subjectCode: "", grade: "" });
         });
 
-        setFullData(newFullData);
-        setPeGrades(newPeGrades);
+        setImportError(null);
+        setImportSummary(result.summary);
+        setImportCount(count => count + 1);
+        setFullData(result.terms);
+        setPeGrades(result.pe);
         setLiteMode(false);
         setStrictGradesMode(true);
       } catch (err) {
@@ -1055,7 +944,7 @@ export default function SHSHonorsCalcu() {
                 id="json-import-input"
               />
               <button
-                onClick={() => { setImportError(null); fileInputRef.current?.click(); }}
+                onClick={() => { setImportError(null); setImportSummary(null); fileInputRef.current?.click(); }}
                 className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer select-none hover:text-foreground transition-colors px-3 py-1.5 border border-border rounded-md hover:bg-muted"
               >
                 <Upload className="h-3.5 w-3.5" />
@@ -1072,6 +961,7 @@ export default function SHSHonorsCalcu() {
                 <button onClick={() => setImportError(null)} className="text-red-400 hover:text-red-600 shrink-0 text-base leading-none">×</button>
               </div>
             )}
+            {importSummary && <ImportSummary summary={importSummary} onDismiss={() => setImportSummary(null)} />}
           </div>
         </div>
 
@@ -1341,24 +1231,15 @@ export default function SHSHonorsCalcu() {
                       exit={{ opacity: 0, x: 20 }}
                       className="grid md:grid-cols-3 gap-4 justify-center"
                     >
-                      <SHSTermTable
-                        term={`${yearKey} Term 1`}
-                        initialRows={fullData[`${yearKey} Term 1`]}
-                        onChange={handleTermChange}
-                        onEdge={handleEdge}
-                      />
-                      <SHSTermTable
-                        term={`${yearKey} Term 2`}
-                        initialRows={fullData[`${yearKey} Term 2`]}
-                        onChange={handleTermChange}
-                        onEdge={handleEdge}
-                      />
-                      <SHSTermTable
-                        term={`${yearKey} Term 3`}
-                        initialRows={fullData[`${yearKey} Term 3`]}
-                        onChange={handleTermChange}
-                        onEdge={handleEdge}
-                      />
+                      {[1, 2, 3].map(term => (
+                        <SHSTermTable
+                          key={`${term}-${importCount}`}
+                          term={`${yearKey} Term ${term}`}
+                          initialRows={fullData[`${yearKey} Term ${term}`]}
+                          onChange={handleTermChange}
+                          onEdge={handleEdge}
+                        />
+                      ))}
                     </motion.div>
                   )}
                 </AnimatePresence>

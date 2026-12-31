@@ -7,6 +7,8 @@ import { Footer } from "@/components/Footer";
 import { motion, AnimatePresence } from "framer-motion";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import { ImportSummary } from "@/components/ImportSummary";
+import { importCollegeGrades, type ImportSummary as ImportSummaryData } from "@/lib/import-grades";
 import {
   LATIN_HONOR_CUTOFFS,
   MAX_TOTAL_REPEATS,
@@ -14,7 +16,6 @@ import {
   MIN_HONORS_GPA,
   MIN_YEARLY_UNITS,
   combineTermAverages,
-  honorPoints,
   isFailingGrade,
   latinHonorFor,
   officialGpa,
@@ -318,12 +319,20 @@ export default function HonorsCalcu() {
     }
   };
 
-  const tableLayout = React.useMemo(() => [
-    ["Year 1 Term 1", "Year 1 Term 2", "Year 1 Term 3"],
-    ["Year 2 Term 1", "Year 2 Term 2", "Year 2 Term 3"],
-    ["Year 3 Term 1", "Year 3 Term 2", "Year 3 Term 3"],
-    ["Year 4 Term 1", "Year 4 Term 2", "Year 4 Term 3"],
-  ], []);
+  // Four years with three terms each, plus any extra years or terms found in the data
+  const tableLayout = React.useMemo(() => {
+    const layout = [1, 2, 3, 4].map(year => [1, 2, 3].map(term => `Year ${year} Term ${term}`));
+    Object.keys(termsData).sort().forEach(key => {
+      const year = Number(/^Year (\d+) Term ./.exec(key)?.[1]);
+      if (!year) return;
+      while (layout.length < year) {
+        layout.push([1, 2, 3].map(term => `Year ${layout.length + 1} Term ${term}`));
+      }
+      if (!layout[year - 1].includes(key)) layout[year - 1].push(key);
+    });
+    return layout;
+  }, [termsData]);
+  const visibleYears = liteMode ? tableLayout.slice(0, 4) : tableLayout;
 
   const handleEdge = (
     direction: "up" | "down" | "left" | "right",
@@ -460,6 +469,9 @@ export default function HonorsCalcu() {
   // ── JSON Import ──
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const [importError, setImportError] = React.useState<string | null>(null);
+  const [importSummary, setImportSummary] = React.useState<ImportSummaryData | null>(null);
+  // Changes with every import so all tables start over and no old rows remain
+  const [importCount, setImportCount] = React.useState(0);
 
   const handleJsonImport = React.useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -468,77 +480,16 @@ export default function HonorsCalcu() {
     const reader = new FileReader();
     reader.onload = (evt) => {
       try {
-        const json = JSON.parse(evt.target?.result as string);
-        const grades: Array<{
-          subject_code: string;
-          units: string;
-          grade: string;
-          period_id: number;
-          term: { school_year: string; term: string };
-        }> = json.grades || [];
-
-        if (grades.length === 0) {
-          setImportError("No grades found in the JSON. Make sure you copied the full response from the RAMS gradesviewer network request.");
+        const result = importCollegeGrades(JSON.parse(evt.target?.result as string));
+        if ("error" in result) {
+          setImportError(result.error);
           return;
         }
 
         setImportError(null);
-
-        // Collect unique school years and sort them to map to Year 1..4
-        const uniqueYears = [...new Set(grades.map(g => g.term.school_year))].sort();
-        const yearMap: Record<string, number> = {};
-        uniqueYears.forEach((sy, idx) => { yearMap[sy] = idx + 1; });
-
-        // Group by (Year X Term Y, subject_code) → pick period_id 6 (final) over 5 (midterm)
-        // period_id 6 is the final official submission; period_id 5 is the midterm draft.
-        const termBuckets: Record<string, Record<string, { grade: string; units: number; periodId: number }>> = {};
-
-        for (const entry of grades) {
-          const yearNum = yearMap[entry.term.school_year];
-          if (!yearNum || yearNum > 4) continue;
-          const termKey = `Year ${yearNum} Term ${entry.term.term}`;
-          if (!termBuckets[termKey]) termBuckets[termKey] = {};
-
-          const code = entry.subject_code;
-          const units = parseFloat(entry.units) || 0;
-          const periodId = entry.period_id || 0;
-
-          const existing = termBuckets[termKey][code];
-          // Keep the entry with the higher period_id (prefer 6 over 5)
-          if (!existing || periodId > existing.periodId) {
-            termBuckets[termKey][code] = {
-              grade: (entry.grade || "").trim(),
-              units,
-              periodId,
-            };
-          }
-        }
-
-        // Convert buckets into RowData per term
-        const newTermsData: Record<string, RowData[]> = {};
-
-        for (const [termKey, subjects] of Object.entries(termBuckets)) {
-          const rows: RowData[] = [];
-          for (const [code, data] of Object.entries(subjects)) {
-            const gradeUpper = data.grade.toUpperCase();
-            let gradeStr = data.grade;
-
-            if (gradeUpper !== "R" && gradeUpper !== "NG") {
-              const gradeNum = parseFloat(data.grade) || 0;
-              gradeStr = gradeNum > 0 ? gradeNum.toString() : data.grade;
-            }
-
-            rows.push({
-              subjectCode: code,
-              unit: data.units,
-              grade: gradeStr,
-              honorPoints: honorPoints({ subjectCode: code, unit: data.units, grade: gradeStr }),
-            });
-          }
-          newTermsData[termKey] = rows;
-        }
-
-        setTermsData(newTermsData);
+        setImportSummary(result.summary);
+        setImportCount(count => count + 1);
+        setTermsData(result.terms);
         setLiteMode(false); // Switch to Full Mode to show imported data
       } catch (err) {
         console.error("Failed to parse JSON", err);
@@ -634,7 +585,7 @@ export default function HonorsCalcu() {
                 id="json-import-input"
               />
               <button
-                onClick={() => { setImportError(null); fileInputRef.current?.click(); }}
+                onClick={() => { setImportError(null); setImportSummary(null); fileInputRef.current?.click(); }}
                 className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer select-none hover:text-foreground transition-colors px-3 py-1.5 border border-border rounded-md hover:bg-muted"
               >
                 <Upload className="h-3.5 w-3.5" />
@@ -651,6 +602,7 @@ export default function HonorsCalcu() {
                 <button onClick={() => setImportError(null)} className="text-red-400 hover:text-red-600 shrink-0 text-base leading-none">×</button>
               </div>
             )}
+            {importSummary && <ImportSummary summary={importSummary} onDismiss={() => setImportSummary(null)} />}
           </div>
         </div>
 
@@ -828,8 +780,8 @@ export default function HonorsCalcu() {
         <hr className="mb-10 border-border/100" />
 
         <div className="space-y-12">
-          {[1, 2, 3, 4].map((yearNum) => {
-            const yearKey = `Year ${yearNum}`;
+          {visibleYears.map((yearTerms, yearIndex) => {
+            const yearKey = `Year ${yearIndex + 1}`;
             return (
               <motion.section
                 key={yearKey}
@@ -898,24 +850,15 @@ export default function HonorsCalcu() {
                       transition={{ duration: 0.3 }}
                       className="grid md:grid-cols-3 gap-4 justify-center"
                     >
-                      <MemoizedTermTable
-                        term={`${yearKey} Term 1`}
-                        initialRows={termsData[`${yearKey} Term 1`]}
-                        onStatsChange={handleTermChange}
-                        onEdge={handleEdge}
-                      />
-                      <MemoizedTermTable
-                        term={`${yearKey} Term 2`}
-                        initialRows={termsData[`${yearKey} Term 2`]}
-                        onStatsChange={handleTermChange}
-                        onEdge={handleEdge}
-                      />
-                      <MemoizedTermTable
-                        term={`${yearKey} Term 3`}
-                        initialRows={termsData[`${yearKey} Term 3`]}
-                        onStatsChange={handleTermChange}
-                        onEdge={handleEdge}
-                      />
+                      {yearTerms.map(term => (
+                        <MemoizedTermTable
+                          key={`${term}-${importCount}`}
+                          term={term}
+                          initialRows={termsData[term]}
+                          onStatsChange={handleTermChange}
+                          onEdge={handleEdge}
+                        />
+                      ))}
                     </motion.div>
                   )}
                 </AnimatePresence>
@@ -941,7 +884,7 @@ export default function HonorsCalcu() {
                   </div>
                 )}
 
-                {yearNum < 4 && <hr className="my-12 border-border/100" />}
+                {yearIndex < visibleYears.length - 1 && <hr className="my-12 border-border/100" />}
               </motion.section>
             );
           })}

@@ -111,7 +111,7 @@ export default function FAQPage() {
               </p>
               <div className="space-y-2 mt-2 leading-relaxed">
                 <p>• <strong>Deduplication:</strong> In case of duplicates (such as midterm drafts versus final grades), the system compares the <code>period_id</code> fields and automatically retains the final signed grade (<code>period_id: 6</code>) over the midterm draft (<code>period_id: 5</code>).</p>
-                <p>• <strong>Mapping:</strong> The import automatically maps your school years to Year 1 through Year 4 tables and disables Lite Mode to show you your complete list of courses.</p>
+                <p>• <strong>Mapping:</strong> The import automatically maps your school years to Year 1, Year 2, and so on, and switches to Full Mode to show your complete list of courses. A summary tells you how many subjects were imported and lists any that were left out.</p>
               </div>
             </div>
           )
