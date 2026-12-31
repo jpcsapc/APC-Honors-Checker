@@ -40,6 +40,16 @@ describe("college import", () => {
     expect(summary).toMatchObject({ imported: 2, skipped: [] });
   });
 
+  it("names the subjects that only have a midterm grade", () => {
+    const { summary } = college(
+      entry(2020, 1, "DONE", "2.00", 5), entry(2020, 1, "DONE", "3.00", 6),
+      entry(2020, 2, "ONGOING1", "2.00", 5), entry(2020, 2, "ONGOING2", "P", 5),
+      entry(2020, 2, "BLANK", "", 5), entry(2020, 2, "NATSER1", "4.00", 5),
+    );
+    expect(summary.notes[0]).toMatch(/^2 subjects have only a midterm grade so far: ONGOING1, ONGOING2\./);
+    expect(college(entry(2020, 1, "DONE", "3.00")).summary.notes).toEqual([]);
+  });
+
   it("keeps 0.00 as a failing grade", () => {
     expect(college(entry(2020, 1, "A", "0.00")).terms["Year 1 Term 1"][0].grade).toBe("0.00");
   });

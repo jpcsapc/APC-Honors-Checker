@@ -107,17 +107,23 @@ export function importCollegeGrades(json: unknown): { terms: Record<string, Coll
   }
 
   const terms: Record<string, CollegeRow[]> = {};
+  const midtermOnly: string[] = [];
   let uncounted = 0;
   for (const entry of kept.values()) {
     const row = { subjectCode: entry.code, unit: entry.units, grade: tidyGrade(entry.grade) };
     const termKey = `Year ${schoolYears.indexOf(entry.schoolYear) + 1} Term ${entry.term}`;
     (terms[termKey] ??= []).push({ ...row, honorPoints: honorPoints(row) });
     if (!isNatSer(row.subjectCode) && (row.unit <= 0 || (!isRepeat(row.grade) && gradePoints(row.grade) === null))) uncounted += 1;
+    if (!isNatSer(row.subjectCode) && row.grade !== "" && entry.period === MIDTERM_PERIOD) midtermOnly.push(entry.code);
   }
 
-  const notes = uncounted === 0 ? [] : [
-    `${uncounted} ${plural(uncounted, "subject is", "subjects are")} shown but not counted, because of a missing or NG grade, missing units, or a grade that isn't on the APC scale.`,
-  ];
+  const notes: string[] = [];
+  if (midtermOnly.length > 0) {
+    notes.push(`${midtermOnly.length} ${plural(midtermOnly.length, "subject has", "subjects have")} only a midterm grade so far: ${midtermOnly.join(", ")}. Your GPA and honors may change once the final grades are posted.`);
+  }
+  if (uncounted > 0) {
+    notes.push(`${uncounted} ${plural(uncounted, "subject is", "subjects are")} shown but not counted, because of missing units, or a missing, NG, P or unknown grade.`);
+  }
   return { terms, summary: { imported: kept.size, schoolYears: schoolYears.length, skipped: skipped.toList(), notes } };
 }
 

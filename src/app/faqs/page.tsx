@@ -43,7 +43,8 @@ export default function FAQPage() {
               </p>
               <div className="space-y-2 mt-2 leading-relaxed">
                 <p>• <strong>NG grades:</strong> The handbook treats NG as a requirement you still need to complete (page 43). It is left out of your GPA until you enter the final grade.</p>
-                <p>• <strong>36 units for the Honors List:</strong> The handbook asks for 36 &ldquo;units of load&rdquo; (page 45), so subjects with R and NG grades still count toward it.</p>
+                <p>• <strong>P (Pass) grades:</strong> P has no points in the grading table (page 37), so it is left out of your GPA.</p>
+                <p>• <strong>36 units for the Honors List:</strong> The handbook asks for 36 &ldquo;units of load&rdquo; (page 45), so subjects with R, NG and P grades still count toward it.</p>
                 <p>• <strong>Credited courses:</strong> The handbook does not say if they are part of the CGPA. Only the subjects you enter are counted.</p>
               </div>
               <p>Your results here are estimates. APC decides your official GPA and honors.</p>
@@ -129,6 +130,7 @@ export default function FAQPage() {
               </p>
               <div className="space-y-2 mt-2 leading-relaxed">
                 <p>• <strong>Deduplication:</strong> In case of duplicates (such as midterm drafts versus final grades), the system compares the <code>period_id</code> fields and automatically retains the final signed grade (<code>period_id: 6</code>) over the midterm draft (<code>period_id: 5</code>).</p>
+                <p>• <strong>Midterm grades:</strong> If a term is still ongoing, its midterm grades are used for now. The summary names those subjects, because your GPA and honors may change once the final grades are posted.</p>
                 <p>• <strong>Mapping:</strong> The import automatically maps your school years to Year 1, Year 2, and so on, and switches to Full Mode to show your complete list of courses. A summary tells you how many subjects were imported and lists any that were left out.</p>
               </div>
             </div>
