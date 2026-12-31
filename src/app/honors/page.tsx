@@ -1,9 +1,7 @@
 "use client"
 import * as React from 'react';
-import { Button } from "@/components/ui/button";
-import { ArrowLeft, Calculator, Zap, CheckCircle2, Upload } from "lucide-react";
+import { Calculator, Zap, CheckCircle2, Upload } from "lucide-react";
 import { TermTable } from '../../components/TermTable';
-import Link from "next/link";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { motion, AnimatePresence } from "framer-motion";
@@ -201,7 +199,7 @@ export default function HonorsCalcu() {
   const [noExcessRepeatsChecked, setNoExcessRepeatsChecked] = React.useState(true);
 
   const termsDataRef = React.useRef(termsData);
-  termsDataRef.current = termsData;
+  React.useEffect(() => { termsDataRef.current = termsData; }, [termsData]);
 
   // Load persisted data – falls back to the old Latin Honors page data for one-time migration
   React.useEffect(() => {
@@ -210,6 +208,7 @@ export default function HonorsCalcu() {
       if (savedData) {
         const parsedData = JSON.parse(savedData);
         if (typeof parsedData === 'object' && !Array.isArray(parsedData) && parsedData !== null) {
+          // eslint-disable-next-line react-hooks/set-state-in-effect -- saved data can only be read after the page loads
           setTermsData(parsedData);
         }
       } else {
@@ -457,8 +456,6 @@ export default function HonorsCalcu() {
     const margin = 0.02;
     return LATIN_HONOR_CUTOFFS.some(({ min }) => Math.abs(liteLatinHonorsSummary.gpa - min) <= margin + 1e-9);
   }, [liteLatinHonorsSummary]);
-
-  const topSummaryYearKey = "Year 1";
 
   // ── JSON Import ──
   const fileInputRef = React.useRef<HTMLInputElement>(null);

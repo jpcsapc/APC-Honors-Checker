@@ -59,8 +59,10 @@ export default function HonorsGoalPage() {
   const [result, setResult] = React.useState<GoalResult | null>(null)
   const [showHowItWorks, setShowHowItWorks] = React.useState(false)
 
-  // Reset result on mode switch
-  React.useEffect(() => { setResult(null) }, [mode])
+  const switchMode = (next: Mode) => {
+    setMode(next)
+    setResult(null)
+  }
 
   // Derived config based on mode
   const isCollege = mode === "college"
@@ -205,7 +207,7 @@ export default function HonorsGoalPage() {
         <div className="flex justify-center mb-8">
           <div className="inline-flex rounded-lg border border-border bg-muted/50 p-1">
             <button
-              onClick={() => setMode("college")}
+              onClick={() => switchMode("college")}
               className={cn(
                 "flex items-center gap-2 px-5 py-2.5 rounded-md text-sm font-medium transition-all duration-200",
                 mode === "college"
@@ -217,7 +219,7 @@ export default function HonorsGoalPage() {
               College
             </button>
             <button
-              onClick={() => setMode("shs")}
+              onClick={() => switchMode("shs")}
               className={cn(
                 "flex items-center gap-2 px-5 py-2.5 rounded-md text-sm font-medium transition-all duration-200",
                 mode === "shs"

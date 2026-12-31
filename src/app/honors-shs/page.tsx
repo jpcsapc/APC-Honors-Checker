@@ -1,9 +1,7 @@
 "use client"
 import * as React from 'react';
-import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { ArrowLeft, Calculator, Zap, Award, Upload } from "lucide-react";
-import Link from "next/link";
+import { Calculator, Zap, Upload } from "lucide-react";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { motion, AnimatePresence } from "framer-motion";
@@ -303,7 +301,7 @@ export default function SHSHonorsCalcu() {
   const [fullData, setFullData] = React.useState<Record<string, SHSRowData[]>>({});
 
   const fullDataRef = React.useRef(fullData);
-  fullDataRef.current = fullData;
+  React.useEffect(() => { fullDataRef.current = fullData; }, [fullData]);
 
   // ── JSON Import ──
   const fileInputRef = React.useRef<HTMLInputElement>(null);
@@ -462,6 +460,7 @@ export default function SHSHonorsCalcu() {
   React.useEffect(() => {
     try {
       const savedLiteMode = localStorage.getItem("shsLiteMode");
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- saved data can only be read after the page loads
       if (savedLiteMode !== null) setLiteMode(JSON.parse(savedLiteMode));
 
       const savedStrictGrades = localStorage.getItem("shsStrictGradesMode");
@@ -490,7 +489,7 @@ export default function SHSHonorsCalcu() {
         const cleaned: Record<string, SHSRowData[]> = {};
         Object.entries(parsed).forEach(([termKey, rows]) => {
           if (Array.isArray(rows)) {
-            cleaned[termKey] = rows.map((row: any) => ({
+            cleaned[termKey] = rows.map((row: Partial<SHSRowData>) => ({
               subjectCode: row.subjectCode || "",
               grade: row.grade || ""
             }));
@@ -843,7 +842,7 @@ export default function SHSHonorsCalcu() {
       let totalSubjectsAll = 0;
 
       // Sum all G11 and G12 subjects
-      Object.entries(fullData).forEach(([termKey, rows]) => {
+      Object.values(fullData).forEach((rows) => {
         if (rows && Array.isArray(rows)) {
           rows.forEach(row => {
             if (isCounted(row)) {
@@ -870,7 +869,7 @@ export default function SHSHonorsCalcu() {
     let hasAnyLowerThan85 = false;
 
     // Check subjects in tables
-    Object.entries(fullData).forEach(([termKey, rows]) => {
+    Object.values(fullData).forEach((rows) => {
       if (rows && Array.isArray(rows)) {
         rows.forEach(row => {
           if (isCounted(row)) {
@@ -1269,7 +1268,7 @@ export default function SHSHonorsCalcu() {
             const stats = currentStats[yearKey];
             const hasData = liteMode
               ? !!(liteData[yearKey].term1 || liteData[yearKey].term2 || liteData[yearKey].term3)
-              : !!(stats && 'totalSubjects' in stats && (stats as any).totalSubjects > 0);
+              : !!(stats && 'totalSubjects' in stats && Number(stats.totalSubjects) > 0);
 
             return (
               <motion.section

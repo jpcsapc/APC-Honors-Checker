@@ -1,14 +1,12 @@
 "use client"
 
-import { Button } from "@/components/ui/button"
 import {
   Accordion,
   AccordionContent,
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion"
-import { ArrowLeft, HelpCircle, BookOpen, Award } from "lucide-react"
-import Link from "next/link"
+import { BookOpen } from "lucide-react"
 import { Header } from "@/components/Header"
 import { Footer } from "@/components/Footer"
 
@@ -83,7 +81,7 @@ export default function FAQPage() {
               </div>
               <div className="space-y-2 mt-2 text-xs text-muted-foreground leading-relaxed">
                 <p>⚠️ <strong>Failing Grades:</strong> Any historical failing grade (0.0) in any course permanently disqualifies you from honors eligibility.</p>
-                <p>🔄 <strong>Repeats:</strong> You must have no more than six (6) repeats ("R" grades) throughout your entire stay at APC.</p>
+                <p>🔄 <strong>Repeats:</strong> You must have no more than six (6) repeats (&ldquo;R&rdquo; grades) throughout your entire stay at APC.</p>
                 <p>📍 <strong>Residency:</strong> At least 70% of the courses in your curriculum must be completed at Asia Pacific College.</p>
                 <p>✂️ <strong>Rounding:</strong> The CGPA is computed to four decimal places, then rounded to two (e.g., 3.7950 becomes 3.80, while 3.7949 becomes 3.79). Confirm with the registrar if you are right at a cutoff.</p>
               </div>
@@ -98,7 +96,7 @@ export default function FAQPage() {
                 The college honors page contains a checklist card directly below the Overall GPA card to help you track auxiliary graduation requirements:
               </p>
               <div className="space-y-2 mt-2 leading-relaxed">
-                <p>• <strong>In Lite Mode:</strong> Since individual course tables aren't present, you manually toggle the checklist (residency, no-fails, repeats limit) to verify eligibility.</p>
+                <p>• <strong>In Lite Mode:</strong> Since individual course tables aren&apos;t present, you manually toggle the checklist (residency, no-fails, repeats limit) to verify eligibility.</p>
                 <p>• <strong>In Full Mode:</strong> The tool automatically scans your semester tables to detect failing grades (0.0) and counts your repeated (R) courses, while allowing you to manually toggle the residency checkbox.</p>
               </div>
             </div>
@@ -122,7 +120,7 @@ export default function FAQPage() {
           question: "Why does Year 4 have a customized internship eligibility status?",
           answer: (
             <p className="text-sm leading-relaxed">
-              During Year 4, students typically undergo internships and thesis work, resulting in fewer credit units than standard academic semesters. To prevent unfair disqualification at the year-level, if Year 4 has fewer than 36 units, the checklist marks it with a specialized status: <strong>"You're on internship mode, see you on Grad!"</strong>, and you remain fully eligible for graduation honors.
+              During Year 4, students typically undergo internships and thesis work, resulting in fewer credit units than standard academic semesters. To prevent unfair disqualification at the year-level, if Year 4 has fewer than 36 units, the checklist marks it with a specialized status: <strong>&ldquo;You&apos;re on internship mode, see you on Grad!&rdquo;</strong>, and you remain fully eligible for graduation honors.
             </p>
           )
         }
@@ -178,6 +176,7 @@ export default function FAQPage() {
 
               <div className="mt-5 p-1 bg-muted/30 border border-border rounded-lg overflow-hidden">
                 <p className="text-xs text-muted-foreground px-3 py-2 bg-muted/60 font-medium">Developer Tools Network Tab Reference:</p>
+                {/* eslint-disable-next-line @next/next/no-img-element -- static screenshot, no optimization needed */}
                 <img 
                   src="/grades-json-instruction.png" 
                   alt="RAMS gradesviewer response in browser developer tools Network tab"

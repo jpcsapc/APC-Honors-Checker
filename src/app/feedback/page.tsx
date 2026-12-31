@@ -8,7 +8,7 @@ import { Select } from "@/components/ui/select"
 import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { ArrowLeft, MessageSquare, CheckCircle2, AlertCircle, Loader2, Clock } from "lucide-react"
+import { CheckCircle2, AlertCircle, Loader2, Clock } from "lucide-react"
 import Link from "next/link"
 import { Header } from "@/components/Header"
 import { Footer } from "@/components/Footer"
@@ -83,6 +83,7 @@ export default function FeedbackPage() {
       return osName
     }
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- browser details are only available after the page loads
     setUserContext({
       browser: getBrowserInfo(),
       os: getOSInfo(),
