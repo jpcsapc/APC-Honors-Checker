@@ -9,6 +9,7 @@ import { Header } from "@/components/Header"
 import { Footer } from "@/components/Footer"
 import { Target, TrendingUp, Award, Info, ChevronDown, GraduationCap, School } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { parseAverage, parseYearUnits, planGoal, type GoalPlan } from "@/lib/goal"
 import { motion, AnimatePresence } from "framer-motion"
 
 // ── College Latin Honor Tiers ──
@@ -28,19 +29,11 @@ const SHS_TIERS = [
 
 type Mode = "college" | "shs"
 
-interface GoalResult {
-  requiredGrade: number
-  possible: boolean
+interface GoalResult extends GoalPlan {
   targetHonor: string
-  targetMin: number
-  remainingYears: number
-  currentAvg: number
-  completedYears: number
-}
-
-function truncateToDecimals(num: number, decimals: number) {
-  const factor = Math.pow(10, decimals)
-  return Math.trunc(num * factor) / factor
+  /** True when years were counted equally because units were not filled in. */
+  estimated: boolean
+  whatIf: Record<string, GoalPlan>
 }
 
 export default function HonorsGoalPage() {
@@ -50,6 +43,7 @@ export default function HonorsGoalPage() {
   const [collegeHonor, setCollegeHonor] = React.useState<string>("magna")
   const [collegeYear, setCollegeYear] = React.useState(2)
   const [collegeGPAs, setCollegeGPAs] = React.useState(["", "", "", ""])
+  const [collegeUnits, setCollegeUnits] = React.useState(["", "", "", ""])
 
   // ── SHS State ──
   const [shsHonor, setShsHonor] = React.useState<string>("high")
@@ -57,22 +51,26 @@ export default function HonorsGoalPage() {
   const [shsAverages, setShsAverages] = React.useState(["", ""])
 
   const [result, setResult] = React.useState<GoalResult | null>(null)
+  const [error, setError] = React.useState("")
   const [showHowItWorks, setShowHowItWorks] = React.useState(false)
+
+  const clearResult = () => {
+    setResult(null)
+    setError("")
+  }
 
   const switchMode = (next: Mode) => {
     setMode(next)
-    setResult(null)
+    clearResult()
   }
 
   // Derived config based on mode
   const isCollege = mode === "college"
   const tiers = isCollege ? COLLEGE_TIERS : SHS_TIERS
   const selectedHonor = isCollege ? collegeHonor : shsHonor
-  const totalYears = isCollege ? 4 : 2
   const currentYear = isCollege ? collegeYear : shsYear
   const maxGrade = isCollege ? 4.0 : 100.0
   const gradeUnit = isCollege ? "GPA" : "%"
-  const gradeDecimals = isCollege ? 4 : 2
 
   const grades = isCollege ? collegeGPAs : shsAverages
   const setGrades = isCollege
@@ -88,63 +86,55 @@ export default function HonorsGoalPage() {
     : ["Grade 11", "Grade 12"]
 
   const handleGradeChange = (index: number, value: string) => {
-    if (value === "" || (/^\d*\.?\d*$/.test(value) && (parseFloat(value) <= maxGrade || value.endsWith(".")))) {
+    if (value === "" || (/^\d*\.?\d*$/.test(value) && (parseFloat(value) || 0) <= maxGrade)) {
       setGrades(prev => {
         const next = [...prev]
         next[index] = value
         return next
       })
+      clearResult()
     }
+  }
+
+  const handleUnitsChange = (index: number, value: string) => {
+    if (!/^\d{0,3}(\.\d?)?$/.test(value)) return
+    setCollegeUnits(prev => prev.map((units, i) => (i === index ? value : units)))
+    clearResult()
   }
 
   const handleYearChange = (year: number) => {
     if (isCollege) setCollegeYear(year)
     else setShsYear(year)
-    setResult(null)
+    clearResult()
   }
 
   const handleHonorChange = (key: string) => {
     if (isCollege) setCollegeHonor(key)
     else setShsHonor(key)
-    setResult(null)
+    clearResult()
   }
 
+  const yearUnits = isCollege ? parseYearUnits(collegeUnits) : null
+  const hasPartialUnits = yearUnits === null && collegeUnits.some(units => units !== "")
+
   const calculate = () => {
-    const tier = tiers.find(t => t.key === selectedHonor)
-    if (!tier) return
-
-    const completed: number[] = []
-    for (let i = 0; i < currentYear - 1; i++) {
-      const val = parseFloat(grades[i])
-      if (!isNaN(val) && val >= 0 && val <= maxGrade) completed.push(val)
-    }
-
-    if (completed.length === 0) {
-      setResult({
-        requiredGrade: tier.min, possible: tier.min <= maxGrade,
-        targetHonor: tier.label, targetMin: tier.min,
-        remainingYears: totalYears, currentAvg: 0, completedYears: 0,
-      })
+    clearResult()
+    const averages = yearLabels.map((_, i) => (i < currentYear - 1 ? parseAverage(grades[i], maxGrade) : null))
+    const missing = yearLabels.filter((_, i) => i < currentYear - 1 && averages[i] === null)
+    if (missing.length > 0) {
+      setError(`Enter your ${isCollege ? "GPA" : "general average"} for ${missing.join(" and ")} first.`)
       return
     }
 
-    const sumPast = completed.reduce((a, b) => a + b, 0)
-    const remaining = totalYears - completed.length
-    const required = remaining > 0 ? (totalYears * tier.min - sumPast) / remaining : 0
-    const currentAvg = sumPast / completed.length
-
+    const years = averages.map((average, i) => ({ average, units: yearUnits?.[i] ?? 1 }))
+    const whatIf = Object.fromEntries(tiers.map(tier => [tier.key, planGoal(tier.min, maxGrade, years)]))
     setResult({
-      requiredGrade: truncateToDecimals(required, gradeDecimals),
-      possible: required <= maxGrade && required >= 0,
-      targetHonor: tier.label, targetMin: tier.min,
-      remainingYears: remaining,
-      currentAvg: truncateToDecimals(currentAvg, gradeDecimals),
-      completedYears: completed.length,
+      ...whatIf[selectedHonor],
+      targetHonor: tiers.find(tier => tier.key === selectedHonor)?.label ?? "",
+      estimated: isCollege && currentYear > 1 && yearUnits === null,
+      whatIf,
     })
   }
-
-  const completedCount = grades.filter((g, i) => i < currentYear - 1 && g.trim() !== "").length
-  const hasInput = completedCount > 0 || currentYear === 1
 
   const pageTitle = isCollege ? "Latin Goal Calculator" : "Honor Goal Calculator"
   const pageDesc = isCollege
@@ -334,28 +324,60 @@ export default function HonorsGoalPage() {
                         )
                       })}
                     </div>
+
+                    {isCollege && (
+                      <div className="space-y-3 pt-2">
+                        <p className="text-sm text-muted-foreground">
+                          Units per year (optional). Fill in all four years for a more accurate result:
+                        </p>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                          {collegeUnits.map((units, i) => (
+                            <div key={i} className="space-y-1.5">
+                              <Label htmlFor={`units-${i}`} className="text-xs font-semibold text-muted-foreground uppercase">
+                                {yearLabels[i]} Units
+                              </Label>
+                              <Input
+                                id={`units-${i}`}
+                                type="text"
+                                inputMode="decimal"
+                                placeholder="e.g. 45"
+                                value={units}
+                                onChange={e => handleUnitsChange(i, e.target.value)}
+                                autoComplete="off"
+                                className="text-center"
+                              />
+                            </div>
+                          ))}
+                        </div>
+                        {hasPartialUnits && (
+                          <p className="text-xs text-amber-600 dark:text-amber-400">
+                            Units aren&apos;t used until all four years are filled in.
+                          </p>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
               </CardContent>
             </Card>
 
             {/* Calculate */}
-            <div className="flex justify-center mb-8">
+            <div className="flex flex-col items-center gap-3 mb-8">
               <Button
                 onClick={calculate}
-                disabled={currentYear > 1 && !hasInput}
                 className="px-8 py-3 bg-primary text-primary-foreground hover:bg-primary/90 active:scale-[0.98] transition-transform text-sm font-semibold"
               >
                 <Target className="h-4 w-4 mr-2" />
                 Calculate Required {isCollege ? "GPA" : "Average"}
               </Button>
+              {error && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>}
             </div>
 
             {/* Result */}
             <AnimatePresence mode="wait">
               {result && (
                 <motion.div
-                  key={`${result.targetHonor}-${result.requiredGrade}`}
+                  key={`${result.targetHonor}-${result.required}`}
                   initial={{ opacity: 0, y: 20, scale: 0.98 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: -10, scale: 0.98 }}
@@ -363,24 +385,24 @@ export default function HonorsGoalPage() {
                 >
                   <Card className={cn(
                     "shadow-md border-2 mb-8",
-                    result.possible ? "border-primary/30" : "border-red-400/40 dark:border-red-600/40"
+                    result.reachable ? "border-primary/30" : "border-red-400/40 dark:border-red-600/40"
                   )}>
                     <CardContent className="pt-6">
                       <div className="text-center mb-6">
                         <p className="text-sm text-muted-foreground mb-2">
-                          To graduate with <span className="font-semibold text-foreground">{result.targetHonor}</span>
-                          {result.completedYears > 0 && (
-                            <> (current avg: <span className="font-semibold text-foreground">{result.currentAvg.toFixed(gradeDecimals)}{!isCollege && "%"}</span>)</>
+                          To graduate {isCollege && "with "}<span className="font-semibold text-foreground">{result.targetHonor}</span>
+                          {result.current !== null && (
+                            <> (current avg: <span className="font-semibold text-foreground">{result.current.toFixed(2)}{!isCollege && "%"}</span>)</>
                           )}
                         </p>
 
-                        {result.possible ? (
+                        {result.reachable ? (
                           <>
                             <p className="text-5xl font-bold text-foreground tracking-tight mb-1">
-                              {result.requiredGrade.toFixed(gradeDecimals)}{!isCollege && "%"}
+                              {result.required.toFixed(2)}{!isCollege && "%"}
                             </p>
                             <p className="text-sm text-muted-foreground">
-                              required average {isCollege ? "GPA" : "general average"} across your remaining{" "}
+                              {isCollege ? "average GPA" : "general average"} needed across your remaining{" "}
                               <span className="font-semibold text-foreground">
                                 {result.remainingYears} year{result.remainingYears !== 1 ? "s" : ""}
                               </span>
@@ -391,7 +413,7 @@ export default function HonorsGoalPage() {
                             <p className="text-4xl font-bold text-red-500 dark:text-red-400 tracking-tight mb-2">Not Possible</p>
                             <p className="text-sm text-muted-foreground max-w-md mx-auto">
                               You would need {isCollege ? "a GPA" : "an average"} of{" "}
-                              <span className="font-semibold text-foreground">{result.requiredGrade.toFixed(gradeDecimals)}{!isCollege && "%"}</span>{" "}
+                              <span className="font-semibold text-foreground">{result.required.toFixed(2)}{!isCollege && "%"}</span>{" "}
                               for the remaining {result.remainingYears} year{result.remainingYears !== 1 ? "s" : ""},{" "}
                               which exceeds the maximum of {maxGrade.toFixed(isCollege ? 2 : 0)}.
                             </p>
@@ -399,15 +421,21 @@ export default function HonorsGoalPage() {
                         )}
                       </div>
 
+                      {result.estimated && (
+                        <p className="text-xs text-muted-foreground text-center max-w-md mx-auto">
+                          This is an estimate that counts every year equally. Fill in the units for all four years for a more accurate result.
+                        </p>
+                      )}
+
                       {/* Difficulty Gauge */}
-                      {result.possible && (
+                      {result.reachable && (
                         <div className="mt-6 pt-6 border-t border-border">
                           <p className="text-xs text-muted-foreground uppercase font-semibold tracking-wider mb-3 text-center">Difficulty</p>
                           <div className="relative w-full h-3 bg-muted rounded-full overflow-hidden">
                             <motion.div
-                              className={cn("absolute top-0 left-0 h-full rounded-full", getDifficultyColor(result.requiredGrade))}
+                              className={cn("absolute top-0 left-0 h-full rounded-full", getDifficultyColor(result.required))}
                               initial={{ width: 0 }}
-                              animate={{ width: `${Math.min((result.requiredGrade / maxGrade) * 100, 100)}%` }}
+                              animate={{ width: `${Math.min((result.required / maxGrade) * 100, 100)}%` }}
                               transition={{ duration: 0.6, ease: "easeOut", delay: 0.2 }}
                             />
                           </div>
@@ -425,16 +453,7 @@ export default function HonorsGoalPage() {
                         </p>
                         <div className={cn("grid gap-3", tiers.length === 3 ? "grid-cols-3" : "grid-cols-2 md:grid-cols-4")}>
                           {tiers.map(tier => {
-                            let sumPast = 0
-                            for (let i = 0; i < currentYear - 1; i++) {
-                              const v = parseFloat(grades[i])
-                              if (!isNaN(v)) sumPast += v
-                            }
-                            const remaining = totalYears - result.completedYears
-                            const needed = remaining > 0
-                              ? truncateToDecimals((totalYears * tier.min - sumPast) / remaining, gradeDecimals)
-                              : 0
-                            const isPossible = needed <= maxGrade && needed >= 0
+                            const { required: needed, reachable: isPossible } = result.whatIf[tier.key]
 
                             return (
                               <div
@@ -450,7 +469,7 @@ export default function HonorsGoalPage() {
                                   {isPossible ? `${needed.toFixed(2)}${!isCollege ? "%" : ""}` : "—"}
                                 </p>
                                 <p className="text-[10px] text-muted-foreground">
-                                  {isPossible ? `${gradeUnit} needed` : "Not reachable"}
+                                  {isPossible ? (isCollege ? "GPA needed" : "needed") : "Not reachable"}
                                 </p>
                               </div>
                             )
@@ -492,15 +511,25 @@ export default function HonorsGoalPage() {
                 <Card className="mt-4 shadow-sm">
                   <CardContent className="pt-6">
                     <div className="space-y-4 text-sm text-muted-foreground leading-relaxed">
-                      <p>
-                        This calculator uses the <strong className="text-foreground">simple year-average method</strong>, consistent
-                        with the main {isCollege ? "College" : "SHS"} Grades Calculator. Each academic year carries equal weight
-                        ({isCollege ? "25%" : "50%"}).
-                      </p>
+                      {isCollege ? (
+                        <p>
+                          The handbook weights your GPA by units, so years with more units count more. If you fill in the units
+                          for all four years, this calculator does the same. If not, it <strong className="text-foreground">counts every year equally</strong>,
+                          and the result is an estimate.
+                        </p>
+                      ) : (
+                        <p>
+                          This calculator uses the <strong className="text-foreground">simple year-average method</strong>, consistent
+                          with the main SHS Grades Calculator. Each academic year carries equal weight (50%).
+                        </p>
+                      )}
+                      <p>The required {isCollege ? "GPA" : "average"} is always rounded up to two decimals, so reaching it is enough for your goal.</p>
                       <div className="bg-muted/50 p-4 rounded-lg border space-y-2">
                         <p className="font-semibold text-foreground text-xs uppercase tracking-wider">Formula</p>
                         <code className="text-xs bg-muted px-1.5 py-0.5 rounded block">
-                          Required {isCollege ? "GPA" : "Average"} = ({totalYears} × Target {isCollege ? "CGPA" : "Average"} − Sum of Completed Year {isCollege ? "GPAs" : "Averages"}) ÷ Remaining Years
+                          {isCollege
+                            ? "Required GPA = (Target CGPA × Total Units − Sum of (Year GPA × Year Units)) ÷ Remaining Units"
+                            : "Required Average = (2 × Target Average − Grade 11 Average) ÷ Remaining Years"}
                         </code>
                       </div>
                       <div className="bg-muted/50 p-4 rounded-lg border space-y-2">
